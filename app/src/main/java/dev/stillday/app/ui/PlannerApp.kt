@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.stillday.app.PlannerViewModel
@@ -26,8 +27,13 @@ import kotlinx.serialization.json.Json
 
 private data class AssessmentRequest(val courseId: String? = null, val assessment: Assessment? = null, val periodId: String? = null)
 
+typealias StudioDayContent = @Composable (PlannerViewModel, dev.stillday.app.data.AppState, Boolean, (FormSpec) -> Unit, (String) -> Unit) -> Unit
+typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> Unit, () -> Unit, @Composable () -> Unit) -> Unit
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun PlannerApp(vm: PlannerViewModel, openUpdates: Boolean = false, initialRoute: String? = null) {
+@Composable fun PlannerApp(vm: PlannerViewModel, openUpdates: Boolean = false, initialRoute: String? = null,
+    studioDay: StudioDayContent? = null, studioNavigation: StudioNavigation? = null) {
+    var playable by rememberSaveable { mutableStateOf(true) }
     val state by vm.state.collectAsStateWithLifecycle()
     val destination = initialRoute?.takeIf { it in listOf("Today", "Projects", "Calendar", "University", "Life", "Planning", "Settings") ||
         it.startsWith("class:") || it.startsWith("assessment:") || it.startsWith("assignment:") || it.startsWith("project:") || it.startsWith("exam-period:") || it.startsWith("work-slot:") || it.startsWith("experiment:") }
@@ -36,6 +42,7 @@ private data class AssessmentRequest(val courseId: String? = null, val assessmen
         mutableStateOf(PlannerNavigation.start(if (openUpdates) "Settings" else destination))
     }
     val route = navigation.route
+    val glassNavigation = studioNavigation?.takeIf { playable }
     val pageStates = rememberSaveableStateHolder()
     val navigate: (String) -> Unit = { navigation = navigation.navigate(it) }
     var form by remember { mutableStateOf<FormSpec?>(null) }
@@ -53,7 +60,7 @@ private data class AssessmentRequest(val courseId: String? = null, val assessmen
     }
     BackHandler(navigation.canGoBack) { navigation = navigation.back() }
     StilldayTheme(state.preferences.theme) {
-        if (state.ready) DriveBackupLifecycle(vm)
+        if (state.ready && studioDay == null) DriveBackupLifecycle(vm)
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (!state.ready) {
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
@@ -64,7 +71,7 @@ private data class AssessmentRequest(val courseId: String? = null, val assessmen
                     containerColor = MaterialTheme.colorScheme.background,
                     snackbarHost = { SnackbarHost(snack) },
                     topBar = {
-                        TopAppBar(title = { Text(if (route.startsWith("work-slot:")) "Time slot" else if (route.startsWith("exam-period:")) "Exam routine" else if (route.contains(':')) route.substringBefore(':').pretty() else if (route == "Today") "stillday" else route,
+                        if (route != "Today" || glassNavigation == null) TopAppBar(title = { Text(if (route.startsWith("work-slot:")) "Time slot" else if (route.startsWith("exam-period:")) "Exam routine" else if (route.contains(':')) route.substringBefore(':').pretty() else if (route == "Today") "stillday" else route,
                             style = MaterialTheme.typography.titleLarge) },
                             navigationIcon = { if (navigation.stack.size > 1) IconButton(onClick = { navigation = navigation.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                             actions = {
@@ -75,10 +82,11 @@ private data class AssessmentRequest(val courseId: String? = null, val assessmen
                             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
                     },
                     bottomBar = {
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
+                        if (glassNavigation == null) NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
                             listOf("Today" to Icons.Outlined.WbSunny, "Projects" to Icons.Outlined.FolderOpen,
                                 "University" to Icons.Outlined.School, "Life" to Icons.Outlined.Spa).forEach { (label, icon) ->
-                                NavigationBarItem(selected = navigation.selectedTab == label, onClick = { navigation = navigation.selectTab(label) }, icon = { Icon(icon, null) }, label = { Text(label) })
+                                val tabText = if (studioDay != null && label == "University" && LocalDensity.current.fontScale > 1.5f) "Courses" else label
+                                NavigationBarItem(selected = navigation.selectedTab == label, onClick = { navigation = navigation.selectTab(label) }, icon = { Icon(icon, null) }, label = { Text(tabText) })
                             }
                         }
                     },
@@ -86,7 +94,9 @@ private data class AssessmentRequest(val courseId: String? = null, val assessmen
                 ) { padding ->
                     Box(Modifier.padding(padding)) {
                         val open: (FormSpec) -> Unit = { form = it }
-                        pageStates.SaveableStateProvider("${navigation.selectedTab}:$route") { when {
+                        val page: @Composable () -> Unit = { pageStates.SaveableStateProvider("${navigation.selectedTab}:$route") { when {
+                            studioDay != null && playable && route in listOf("Today", "Day plan") ->
+                                studioDay(vm, state, route == "Day plan", open, navigate)
                             route == "Today" -> TodayScreen(vm, state, open, navigate)
                             route == "Day plan" -> TodayPlanScreen(vm, state, open, navigate)
                             route == "Study" -> TodayStudyScreen(vm, state, open, navigate) { study = it }
@@ -96,6 +106,19 @@ private data class AssessmentRequest(val courseId: String? = null, val assessmen
                             route == "Life" -> LifeScreen(vm, state, open, navigate)
                             route == "Planning" -> Page { DayPlanningControls(vm, state, open) }
                             route == "Projects" -> ProjectsScreen(vm, state, open, navigate)
+                            route == "Settings" && studioDay != null -> Page {
+                                SectionTitle("Compare layouts")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(playable, { playable = true }, { Text("Studio") })
+                                    FilterChip(!playable, { playable = false }, { Text("Original") })
+                                }
+                                SectionTitle("Appearance")
+                                ThemeChoice.entries.forEach { theme ->
+                                    ThemeOption(theme, theme.name.pretty(), state.preferences.theme == theme) {
+                                        vm.preferences { it.copy(theme = theme) }
+                                    }
+                                }
+                            }
                             route == "Settings" -> SettingsScreen(vm, state, open, navigate = navigate, onEnableNotifications = {
                                 if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 else vm.preferences { it.copy(notifications = true) }
@@ -116,7 +139,10 @@ private data class AssessmentRequest(val courseId: String? = null, val assessmen
                             route.startsWith("class:") -> OccurrenceScreen(vm, state, route.substringAfter(':'), open, navigate)
                             route.startsWith("assignment:") -> WorkScreen(vm, state, route.substringAfter(':'), false, open, navigate)
                             route.startsWith("project:") -> WorkScreen(vm, state, route.substringAfter(':'), true, open, navigate)
-                        } }
+                        } } }
+                        if (glassNavigation == null) page()
+                        else glassNavigation(navigation.selectedTab, { navigation = navigation.selectTab(it) }, navigate,
+                            { assessment = AssessmentRequest() }, page)
                     }
                 }
             }
@@ -124,7 +150,7 @@ private data class AssessmentRequest(val courseId: String? = null, val assessmen
             assessment?.let { request -> AssessmentEditor(vm, request.courseId, request.assessment, request.periodId) { assessment = null } }
             study?.let { item -> StudyDialog(vm, item) { study = null } }
             chapterStudy?.let { ChapterStudyDialog(vm, state, it) { chapterStudy = null } }
-            if (state.ready && state.preferences.onboardingComplete) UpdateHost(vm.updates, automatic = !state.preferences.demoData, openUpdates = openUpdates)
+            if (studioDay == null && state.ready && state.preferences.onboardingComplete) UpdateHost(vm.updates, automatic = !state.preferences.demoData, openUpdates = openUpdates)
             if (state.ready && state.preferences.onboardingComplete && !state.preferences.demoData && !state.preferences.reminderSetupDone) {
                 AlertDialog(onDismissRequest = { vm.preferences { it.copy(reminderSetupDone = true) } }, title = { Text("A quiet daily briefing") },
                     text = { Text("Get one morning plan, plus reminders before classes, assessments and deadlines. Change the timing in Settings.") },

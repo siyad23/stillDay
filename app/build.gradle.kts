@@ -34,7 +34,16 @@ android {
             keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull ?: error("Release key password is missing")
         }
     }
-    buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.findByName("privateRelease") } }
+    buildTypes {
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.findByName("privateRelease") }
+        create("studio") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".studio"
+            versionNameSuffix = "-studio"
+            matchingFallbacks += "debug"
+        }
+    }
+    testBuildType = providers.gradleProperty("stilldayTestBuildType").getOrElse("debug")
     sourceSets.getByName("androidTest").assets.srcDir(layout.buildDirectory.dir("update-fixtures"))
 }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }

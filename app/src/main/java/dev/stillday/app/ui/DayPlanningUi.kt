@@ -93,7 +93,7 @@ fun blockTime(block: DayBlock): String = "${timeLabel(block.start.toString())}â€
         Text("Wake ${timeLabel(schedule.wake.toString())} Â· bedtime ${timeLabel(schedule.bedtime.toString())}", style = MaterialTheme.typography.titleMedium)
         Text("Times are manual; update them as your local prayer timetable changes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    WakeAlarmControls(vm, p)
+    if (dev.stillday.app.BuildConfig.BUILD_TYPE != "studio") WakeAlarmControls(vm, p)
 }
 
 @Composable fun WakeAlarmControls(vm: PlannerViewModel, p: Preferences) {

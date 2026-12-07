@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove"/>
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" tools:node="remove"/>
+    <application android:label="Stillday Studio" tools:replace="android:label">
+        <activity android:name=".MainActivity" tools:node="remove"/>
+        <activity android:name=".StudioActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <receiver android:name=".QuizWidgetReceiver" tools:node="remove"/>
+        <receiver android:name=".AgendaWidgetReceiver" tools:node="remove"/>
+        <receiver android:name=".BootReceiver" tools:node="remove"/>
+        <receiver android:name=".ReminderReceiver" tools:node="remove"/>
+        <receiver android:name=".WakeAlarmReceiver" tools:node="remove"/>
+        <receiver android:name=".updates.UpdateInstallReceiver" tools:node="remove"/>
+    </application>
+</manifest>

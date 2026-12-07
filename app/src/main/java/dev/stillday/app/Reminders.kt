@@ -27,6 +27,7 @@ object Reminders {
     }
 
     suspend fun refresh(context: Context, repository: PlannerRepository): Unit = withContext(Dispatchers.IO) { refreshMutex.withLock {
+        if (BuildConfig.BUILD_TYPE == "studio") return@withLock
         val state = repository.state.value
         val preferences = state.preferences
         WakeAlarms.refresh(context, preferences)

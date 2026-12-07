@@ -20,7 +20,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import java.time.LocalDateTime
 
-@Composable private fun currentPlannerTime(vm: PlannerViewModel, timezone: String): LocalDateTime {
+internal val LocalDayClock = staticCompositionLocalOf<(() -> LocalDateTime)?> { null }
+
+@Composable internal fun currentPlannerTime(vm: PlannerViewModel, timezone: String): LocalDateTime {
+    LocalDayClock.current?.let { return it() }
     var now by remember(timezone) { mutableStateOf(vm.repository.now()) }
     LaunchedEffect(timezone) {
         while (true) {
@@ -31,7 +34,7 @@ import java.time.LocalDateTime
     return now
 }
 
-@Composable private fun dailyStudyPlan(vm: PlannerViewModel, state: AppState, now: LocalDateTime): DailyPlan {
+@Composable internal fun dailyStudyPlan(vm: PlannerViewModel, state: AppState, now: LocalDateTime): DailyPlan {
     val minute = now.withSecond(0).withNano(0)
     val plan = remember(minute, state.data, state.preferences) {
         DayPlanner.studyPlan(minute.toLocalDate(), state.data, state.preferences, minute)

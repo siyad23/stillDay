@@ -11,6 +11,7 @@ class StilldayApplication : Application() {
     val driveBackup by lazy { dev.stillday.app.backup.DriveBackupManager(this, repository) }
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.BUILD_TYPE == "studio") return
         Reminders.createChannel(this)
         UpdateManager.schedule(this, updates.state.value.automaticChecks)
         driveBackup.start()

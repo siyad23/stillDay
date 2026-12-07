@@ -15,7 +15,7 @@ object StudyPlanner {
 
     fun buildDailyPlan(date: LocalDate, data: Snapshot, preferences: Preferences, budgetOverride: Int? = null, now: LocalDateTime? = null,
         excludedTopicIds: Set<String> = emptySet()): DailyPlan {
-        val focus = Recurrence.focus(date, data.periods, preferences).active
+        val focus = Recurrence.focus(date, data, preferences).active
         val manual = preferences.manualStudyDate == date.toString()
         val manualIds = preferences.manualStudyTopicIds.toSet()
         val examTarget = ExamPlanning.target(date, data, preferences, now ?: date.atStartOfDay())
@@ -147,7 +147,7 @@ object StudyPlanner {
                     val futureBudget = if (budgetOverride != null && preferences.autoFillDay) {
                         if (futureDate == date) budget else DayPlanner.build(futureDate, data, preferences).studyMinutes
                     }
-                        else if (Recurrence.focus(futureDate, data.periods, preferences).active) preferences.focusMinutes else preferences.normalMinutes
+                        else if (Recurrence.focus(futureDate, data, preferences).active) preferences.focusMinutes else preferences.normalMinutes
                     capacity += futureBudget
                     hardCapacity += futureBudget * preferences.difficultPercent / 100
                 }

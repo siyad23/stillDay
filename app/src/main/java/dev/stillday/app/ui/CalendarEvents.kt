@@ -32,6 +32,9 @@ internal data class CalendarEvent(
 }
 
 internal class CalendarEvents(private val data: Snapshot, private val preferences: Preferences) {
+    private val provisionalPeriods = data.examWindows.values.filterNot { it.usesDetailedRoutine }
+        .associate { "exam-period:${it.period.id}" to it.period }
+
     private val fixed = buildList {
         val courses = data.courses.associateBy { it.id }
         for (row in data.occurrences) {
@@ -54,11 +57,11 @@ internal class CalendarEvents(private val data: Snapshot, private val preference
             add(CalendarEvent("assessment:${exam.id}", exam.title, detail, day, CalendarGroup.EXAMS, ActivityCategory.DEADLINE,
                 start = start, end = start?.plusMinutes(exam.durationMinutes.toLong()), route = "assessment:${exam.id}"))
         }
-        for (period in data.periods) {
+        for ((id, period) in provisionalPeriods) {
             val start = period.start.date()
             // A range is indexed against the displayed dates in on(), so long periods stay cheap.
-            add(CalendarEvent("exam-period:${period.id}", period.name, "${dateLabel(period.start)} – ${dateLabel(period.end)}",
-                start, CalendarGroup.EXAMS, ActivityCategory.DEADLINE, route = "exam-period:${period.id}"))
+            add(CalendarEvent(id, period.name, "Expected · ${dateLabel(period.start)} – ${dateLabel(period.end)}",
+                start, CalendarGroup.EXAMS, ActivityCategory.DEADLINE, route = id))
         }
         for (assignment in data.assignments.filterNot { it.completed }) {
             val due = assignment.dueAt.dateTime()
@@ -105,11 +108,9 @@ internal class CalendarEvents(private val data: Snapshot, private val preference
                 start.toLocalDate(), CalendarGroup.OTHER, ActivityCategory.TRAVEL, start, trip.arrival.dateTime(), "Life"))
         }
     }
-    private val periods = data.periods.associateBy { "exam-period:${it.id}" }
-
     fun on(day: LocalDate, groups: Set<CalendarGroup>, showSuggestedWork: Boolean = false): List<CalendarEvent> {
         val entries = fixed.filter { event ->
-            event.group in groups && (periods[event.id]?.let { day in it.start.date()..it.end.date() } ?: event.occursOn(day))
+            event.group in groups && (provisionalPeriods[event.id]?.let { day in it.start.date()..it.end.date() } ?: event.occursOn(day))
         }
         val generated = if (CalendarGroup.OTHER in groups) generated(day, showSuggestedWork) else emptyList()
         return (entries + generated).sortedWith(compareBy<CalendarEvent> { it.start }.thenBy { it.title }.thenBy { it.id })

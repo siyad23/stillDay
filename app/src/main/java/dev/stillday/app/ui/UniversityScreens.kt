@@ -47,9 +47,10 @@ import dev.stillday.domain.*
         }
         if (courses.isEmpty()) EmptyState("Add your courses", "Theory and lab courses can each have weekly or alternate-week class slots.")
         SectionTitle("Exam periods", "Add period") { open(Forms.period(vm, semester.id)) }
-        state.data.periods.filter { it.semesterId == id }.forEach { period ->
+        state.data.examWindows.values.filter { it.period.semesterId == id }.forEach { (period, detailed) ->
             QuietCard {
-                ItemRow(period.name, "${dateLabel(period.start)} – ${dateLabel(period.end)}", category = ActivityCategory.DEADLINE, onClick = { navigate("exam-period:${period.id}") })
+                val range = if (period.start == period.end) dateLabel(period.start) else "${dateLabel(period.start)} – ${dateLabel(period.end)}"
+                ItemRow(period.name, if (detailed) range else "Expected · $range", category = ActivityCategory.DEADLINE, onClick = { navigate("exam-period:${period.id}") })
                 TextButton(onClick = { navigate("exam-period:${period.id}") }) { Text("Enter exam routine") }
                 Text(when (period.focusOverride) {
                     FocusOverride.AUTO -> "Automatic focus from " + dateLabel(period.start.date().minusDays(state.preferences.focusLeadDays.toLong()).toString())

@@ -66,6 +66,23 @@ class ExamPlanningUiTest {
             Assessment("circuit-paper", "circuits", "Circuits midsemester", AssessmentKind.MIDSEMESTER, date.plusDays(8).atTime(9,0).toString(), "Room 606", "mid", 120)),
             coverage = listOf(AssessmentTopic("math-paper", "mn"), AssessmentTopic("math-paper", "mr"), AssessmentTopic("circuit-paper", "cr"))) }
     }
+    @Test fun completedRoutineShowsActualRangeAndCalendarListsOnlyTheScheduledPapers() {
+        val today = repository.today()
+        seedPapers()
+        ready(); routine()
+        val firstDay = today.plusDays(4)
+        val lastDay = today.plusDays(8)
+        rule.onNodeWithText("${DisplayDates.format(firstDay)} – ${DisplayDates.format(lastDay)}").assertIsDisplayed()
+        rule.onNodeWithText("Edit exam window").assertDoesNotExist()
+        rule.onNodeWithText("Today").performClick()
+        rule.onNodeWithContentDescription("Open calendar").performClick()
+        val date = rule.onNodeWithText("Date", substring = false)
+        date.performTextReplacement(DisplayDates.format(firstDay))
+        Espresso.closeSoftKeyboard()
+        rule.onNode(hasTestTag("calendar-date-$firstDay") and hasText("Mathematics midsemester"))
+            .performScrollTo().assertIsDisplayed()
+        rule.onNode(hasTestTag("calendar-date-${firstDay.minusDays(1)}") and hasText("Midsemester")).assertDoesNotExist()
+    }
     @Test fun twoRecurringSlotsHaveIndependentRoomInputsAndGeneratedLocations() {
         ready(); semester()
         rule.onNodeWithText("Engineering Mathematics").performClick()

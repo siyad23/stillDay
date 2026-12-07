@@ -337,7 +337,7 @@ object Forms {
     val s = state.data
     val courses = remember(s.courses) { s.courses.alphabeticalCourses() }
     var courseId by remember { mutableStateOf(old?.courseId ?: initialCourseId ?: s.courses.firstOrNull()?.id.orEmpty()) }
-    val initialPeriod = s.periods.find { it.id == initialPeriodId }
+    val initialPeriod = s.examWindows[initialPeriodId]?.period
     var title by remember { mutableStateOf(old?.title ?: initialPeriod?.let { "${s.courses.find { c -> c.id == initialCourseId }?.name.orEmpty()} · ${it.name}" }.orEmpty()) }
     var kind by remember { mutableStateOf(old?.kind ?: initialPeriod?.let(ExamPlanning::kind) ?: AssessmentKind.QUIZ) }
     var periodId by remember { mutableStateOf(old?.periodId ?: initialPeriodId.orEmpty()) }
@@ -361,10 +361,6 @@ object Forms {
             require(minutes != null && minutes in 1..1440) { "Enter an assessment duration from 1 to 1440 minutes." }
             val assessment = Assessment(draftId, courseId, title.trim(), kind, at, location.trim(), periodId.takeIf { kind != AssessmentKind.QUIZ && it.isNotEmpty() }, minutes)
             ExamPlanning.validateAssessment(assessment, s)
-            if (assessment.periodId != null && at != null) {
-                val period = s.periods.first { it.id == assessment.periodId }
-                require(!date.date().isBefore(period.start.date()) && !date.date().isAfter(period.end.date())) { "Exam date must fall inside its exam period." }
-            }
             val selectedIds = selected.toList()
             vm.action("Assessment saved") {
                 vm.repository.change { current ->
@@ -403,7 +399,7 @@ object Forms {
         if (kind != AssessmentKind.QUIZ) Text("Semester exams apply to theory courses only.", style = MaterialTheme.typography.bodySmall)
         if (kind != AssessmentKind.QUIZ) {
             val semesterId = s.courses.find { it.id == courseId }?.semesterId
-            ChoiceField("Exam period", periodId, s.periods.filter { it.semesterId == semesterId && ExamPlanning.kind(it) == kind }.map { Choice(it.id, "${it.name} · ${dateLabel(it.start)}") }) { periodId = it }
+            ChoiceField("Exam period", periodId, s.examWindows.values.map { it.period }.filter { it.semesterId == semesterId && ExamPlanning.kind(it) == kind }.map { Choice(it.id, "${it.name} · ${dateLabel(it.start)}") }) { periodId = it }
             CheckRow("Exact routine published", exact, { exact = it })
             if (s.periods.none { it.semesterId == semesterId }) Text("Add the semester's exam period in University first.", style = MaterialTheme.typography.bodyMedium)
         }

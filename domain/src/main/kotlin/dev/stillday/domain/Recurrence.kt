@@ -75,6 +75,9 @@ object Recurrence {
         return (result + existing.filter { it.id !in ids && (it.date.date().isBefore(from) || it.completed || it.skipped || it.overridden) }).distinctBy { it.id }
     }
 
+    fun focus(date: LocalDate, data: Snapshot, preferences: Preferences): FocusState =
+        focus(date, data.examWindows.values.map { it.period }, preferences)
+
     fun focus(date: LocalDate, periods: List<ExamPeriod>, preferences: Preferences): FocusState {
         val active = periods.filter { !date.isAfter(it.end.date()) && when (it.focusOverride) {
             FocusOverride.OFF -> false
@@ -87,7 +90,9 @@ object Recurrence {
     fun suppressed(occurrence: Occurrence, snapshot: Snapshot): Boolean {
         val course = snapshot.courses.find { it.id == occurrence.courseId } ?: return false
         val date = occurrence.start.dateTime().toLocalDate()
-        return snapshot.periods.any { it.semesterId == course.semesterId && !date.isBefore(it.start.date()) && !date.isAfter(it.end.date()) }
+        return snapshot.examWindows.values.any { (period) ->
+            period.semesterId == course.semesterId && date in period.start.date()..period.end.date()
+        }
     }
 
     fun attendance(courseId: String, data: Snapshot): Pair<Int, Int> {

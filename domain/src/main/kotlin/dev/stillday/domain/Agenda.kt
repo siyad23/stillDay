@@ -67,7 +67,7 @@ object Agenda {
                     block.end, block.detail, block.route ?: "Today", kind))
             }
         }
-        val focus = Recurrence.focus(today, data.periods, preferences).active
+        val focus = Recurrence.focus(today, data, preferences).active
         val routines = data.routineOccurrences.count { it.date <= today.toString() && !it.completed && !it.skipped }
         val labTasks = if (focus) 0 else LabSubmissions.daily(today, data).size
         val count = LifeResolver.dailyTodos(today, data, focus).size + routines + labTasks
@@ -76,7 +76,7 @@ object Agenda {
         return (0..6).mapNotNull { offset ->
             val date = today.plusDays(offset.toLong())
             val rows = grouped[date].orEmpty()
-            if (offset == 0 || rows.isNotEmpty()) AgendaDay(date, rows, if (offset == 0) count else 0, Recurrence.focus(date, data.periods, preferences).active) else null
+            if (offset == 0 || rows.isNotEmpty()) AgendaDay(date, rows, if (offset == 0) count else 0, Recurrence.focus(date, data, preferences).active) else null
         }
     }
 }

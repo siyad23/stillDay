@@ -27,8 +27,8 @@ import dev.stillday.domain.*
 
 @Composable fun TodayExamFocus(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     val date = vm.repository.today()
-    val active = Recurrence.focus(date, state.data.periods, state.preferences)
-    val available = state.data.periods.filter { it.end >= date.toString() }
+    val active = Recurrence.focus(date, state.data, state.preferences)
+    val available = state.data.examWindows.values.map { it.period }.filter { it.end >= date.toString() }
     if (active.active) QuietCard {
         CategoryHeading(ActivityCategory.STUDY, "Theory exam focus")
         Text(active.periods.joinToString { it.name }, style = MaterialTheme.typography.titleMedium)
@@ -56,14 +56,18 @@ import dev.stillday.domain.*
 @Composable fun ExamRoutineScreen(vm: PlannerViewModel, state: AppState, id: String, open: (FormSpec) -> Unit,
     navigate: (String) -> Unit, onAssessment: (String, Assessment?) -> Unit) {
     val s = state.data
-    val period = s.periods.find { it.id == id } ?: return
+    val window = s.examWindows[id] ?: return
+    val period = window.period
     val courses = ExamPlanning.theoryCourses(period, s).alphabeticalCourses()
     val exams = s.assessments.filter { it.periodId == id && it.kind != AssessmentKind.QUIZ && courses.any { c -> c.id == it.courseId } }
     val dated = exams.filter { it.at != null }
     Page {
         Text(period.name + " routine", style = MaterialTheme.typography.headlineSmall)
-        Text(dateLabel(period.start) + " – " + dateLabel(period.end), style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = { open(Forms.period(vm, period.semesterId, period)) }) { Text("Edit exam window") }
+        val dateRange = if (period.start == period.end) dateLabel(period.start) else "${dateLabel(period.start)} – ${dateLabel(period.end)}"
+        Text(if (window.usesDetailedRoutine) dateRange else "Expected · $dateRange", style = MaterialTheme.typography.bodyMedium)
+        if (!window.usesDetailedRoutine) {
+            TextButton(onClick = { open(Forms.period(vm, period.semesterId, period)) }) { Text("Edit exam window") }
+        }
         QuietCard { PeriodFocusControls(vm, state, period) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SummaryMetric("Theory courses", courses.size.toString(), ActivityCategory.CLASS, Modifier.weight(1f))

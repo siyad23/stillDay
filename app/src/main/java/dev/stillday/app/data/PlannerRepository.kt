@@ -175,7 +175,7 @@ class PlannerRepository(private val context: Context, private val database: Plan
         val s = state.value.data
         val courses = s.courses.associateBy { it.id }
         val chapters = s.chapters.associateBy { it.id }
-        val focus = Recurrence.focus(today(), s.periods, state.value.preferences).active
+        val focus = Recurrence.focus(today(), s, state.value.preferences).active
         val ids = topicIds.distinct()
         require(ids.all { id -> s.topics.any { it.id == id && !it.archived && (!focus || courses[chapters[it.chapterId]?.courseId]?.type == CourseType.THEORY) } }) { "Choose available theory topics while exam focus is active." }
         change { it.copy(plans = it.plans.map { row -> if (row.date == date && row.topicId in ids) row.copy(skipped = false) else row }) }

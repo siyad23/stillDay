@@ -33,7 +33,7 @@ import java.time.ZoneId
     openEvent: (CalendarEvent) -> Unit, editMeals: () -> Unit, dateControl: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val fontScale = LocalDensity.current.fontScale
-    val hourHeight = if (fontScale > 1.3f) 103.dp else 68.dp
+    val hourHeight = if (fontScale > 1.3f) 144.dp else 112.dp
     val blocks = remember(day, events) { hourBlocks(day, events) }
     val allDay = remember(events) { events.filter { !it.occupiesTime && !it.deadline } }
     val deadlines = remember(events) { events.filter { it.deadline } }
@@ -134,9 +134,14 @@ import java.time.ZoneId
     val accent = if (event.group == CalendarGroup.EXAMS) calendarAccent(event.group) else activityPalette(event.category, colors).accent
     val fill = accent.copy(alpha = .28f).compositeOver(colors.surfaceContainer)
     val style = MaterialTheme.typography.labelLarge
-    val scaledLine = with(LocalDensity.current) { style.lineHeight.toDp() }
-    val showDetail = height >= scaledLine * 2 + 14.dp
-    val showRange = height >= scaledLine * 2 + 4.dp
+    val detailStyle = MaterialTheme.typography.labelSmall
+    val density = LocalDensity.current
+    val titleLine = with(density) { style.lineHeight.toDp() }
+    val detailLine = with(density) { detailStyle.lineHeight.toDp() }
+    val showRange = height >= titleLine + detailLine + 4.dp
+    val verticalPadding = if (showRange) 4.dp else 0.dp
+    val showDetail = event.detail.isNotBlank() && height >= titleLine * 2 + detailLine * 2 + verticalPadding
+    val titleSpace = height - verticalPadding - detailLine * ((if (showRange) 1 else 0) + (if (showDetail) 1 else 0))
     val info = dayEventTime(day, event)
     val shape = MaterialTheme.shapes.extraSmall
     val clickable = event.route != null || event.mealSlot != null
@@ -147,12 +152,12 @@ import java.time.ZoneId
             if (!showRange) contentDescription = "${event.title}, $info"
         }) {
         Box(Modifier.fillMaxHeight().width(3.dp).background(accent))
-        if (height >= scaledLine) {
-            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 3.dp, top = if (showRange) 2.dp else 0.dp)) {
+        if (height >= titleLine) {
+            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 3.dp, top = verticalPadding / 2)) {
                 Text(event.title, style = style, color = colors.onSurface,
-                    maxLines = if (height >= scaledLine * 3 + 16.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
-                if (showRange) Text(info, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
-                if (showDetail && event.detail.isNotBlank()) Text(event.detail, style = MaterialTheme.typography.labelSmall,
+                    maxLines = (titleSpace / titleLine).toInt().coerceAtLeast(1))
+                if (showRange) Text(info, style = detailStyle, color = colors.onSurfaceVariant, maxLines = 1)
+                if (showDetail) Text(event.detail, style = detailStyle,
                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

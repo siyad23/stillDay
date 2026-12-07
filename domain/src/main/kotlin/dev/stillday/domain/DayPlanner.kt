@@ -56,7 +56,7 @@ object DayPlanner {
         val wake = wake(date, p)
         val nextWake = wake(date.plusDays(1), p)
         val bed = nextWake.minusMinutes(p.sleepMinutes.toLong())
-        val focus = Recurrence.focus(date, data.periods, p).active
+        val focus = Recurrence.focus(date, data, p).active
         val fixed = mutableListOf<DayBlock>()
         fun add(block: DayBlock) { if (block.start < nextWake && block.end > wake) fixed += block }
         val courses = data.courses.associateBy { it.id }

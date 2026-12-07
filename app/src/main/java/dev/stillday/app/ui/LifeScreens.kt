@@ -121,7 +121,7 @@ import java.time.DayOfWeek
 @Composable fun ProjectsScreen(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     val data = state.data
     val today = vm.repository.today()
-    val focus = Recurrence.focus(today, data.periods, state.preferences).active
+    val focus = Recurrence.focus(today, data, state.preferences).active
     Page {
         if (data.projects.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

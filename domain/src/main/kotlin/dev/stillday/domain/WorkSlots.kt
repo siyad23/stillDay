@@ -54,8 +54,8 @@ object WorkSlots {
         val date = selection.date.date()
         val block = DayPlanner.build(date, data, preferences, applyAssignments = false)
             .blocks.find { it.id == selection.id && it.flexible } ?: error("This generated work slot is no longer available. Choose a current slot in Calendar.")
-        require(problem(selection, block, data, Recurrence.focus(date, data.periods, preferences).active) == null) {
-            problem(selection, block, data, Recurrence.focus(date, data.periods, preferences).active).orEmpty()
+        require(problem(selection, block, data, Recurrence.focus(date, data, preferences).active) == null) {
+            problem(selection, block, data, Recurrence.focus(date, data, preferences).active).orEmpty()
         }
     }
 }

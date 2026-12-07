@@ -195,7 +195,9 @@ data class Snapshot(
     val travel: List<TravelLeg> = emptyList(), val routines: List<Routine> = emptyList(),
     val routineOccurrences: List<RoutineOccurrence> = emptyList(), val reviews: List<ReviewEvent> = emptyList(),
     val plans: List<StudyPlanEntry> = emptyList(), val workSlots: List<WorkSlotAssignment> = emptyList()
-)
+) {
+    val examWindows: Map<String, ExamWindow> by lazy { ExamPlanning.windows(this) }
+}
 
 @Serializable data class Backup(val version: Int = 1, val exportedAt: String, val preferences: Preferences, val data: Snapshot)
 

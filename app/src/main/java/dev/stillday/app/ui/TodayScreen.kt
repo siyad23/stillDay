@@ -125,7 +125,7 @@ internal val LocalDayClock = staticCompositionLocalOf<(() -> LocalDateTime)?> { 
     val s = state.data
     val now = currentPlannerTime(vm, state.preferences.timezone)
     val date = now.toLocalDate()
-    val focus = Recurrence.focus(date, s.periods, state.preferences).active
+    val focus = Recurrence.focus(date, s, state.preferences).active
     val todos = LifeResolver.dailyTodos(date, s, focus)
     val routines = s.routineOccurrences.filter { it.date <= date.toString() && !it.completed && !it.skipped }
     val labTasks = if (focus) emptyList() else LabSubmissions.daily(date, s, now)

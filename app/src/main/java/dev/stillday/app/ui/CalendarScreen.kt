@@ -25,7 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import dev.stillday.app.PlannerViewModel
 import dev.stillday.app.data.AppState
@@ -79,7 +79,7 @@ private const val ALL_EVENTS = "All"
             CalendarView.DAY -> date.plusDays(direction)
         })
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
             .padding(3.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             for (view in CalendarView.entries) {
@@ -173,7 +173,7 @@ private const val ALL_EVENTS = "All"
         Column(Modifier.fillMaxWidth().border(1.dp, colors.outlineVariant, MaterialTheme.shapes.large)
             .clip(MaterialTheme.shapes.large).background(colors.surfaceContainerLow)) {
             for (week in dates.chunked(7)) {
-                Row(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     for (day in week) {
                         val events = eventsByDate.getValue(day)
                         val inMonth = YearMonth.from(day) == month
@@ -185,7 +185,7 @@ private const val ALL_EVENTS = "All"
                                 append(events.groupingBy { it.group }.eachCount().entries.joinToString { "${it.value} ${it.key.label.lowercase()}" })
                             }
                         }
-                        Column(Modifier.weight(1f).height(if (enlarged) 73.dp else 65.dp)
+                        Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = if (enlarged) 124.dp else 106.dp)
                             .background(if (day == selected) colors.surfaceVariant else colors.surfaceContainerLow)
                             .border(.5.dp, colors.outlineVariant)
                             .testTag("calendar-date-$day")
@@ -202,9 +202,12 @@ private const val ALL_EVENTS = "All"
                                         Box(Modifier.size(5.dp).background(calendarAccent(group), CircleShape))
                                     }
                                 }
-                                if (!enlarged) Text(events.first().title, style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val overflow = events.size - if (enlarged) 0 else 1
+                                val previews = events.sortedByDescending { it.group == CalendarGroup.EXAMS && it.occupiesTime }.take(2)
+                                previews.forEach { event ->
+                                    Text(event.title, Modifier.fillMaxWidth(),
+                                        style = MaterialTheme.typography.labelSmall.copy(hyphens = Hyphens.Auto), color = colors.onSurface)
+                                }
+                                val overflow = events.size - previews.size
                                 if (overflow > 0) Text("+$overflow", style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant, maxLines = 1)
                             }

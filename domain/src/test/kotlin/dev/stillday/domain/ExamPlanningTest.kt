@@ -50,7 +50,31 @@ class ExamPlanningTest {
         ExamPlanning.validateAssessment(Assessment("q", "lab", "Lab quiz", at = day.atTime(10,0).toString()), s)
         assertThrows(IllegalArgumentException::class.java) { ExamPlanning.validateAssessment(exam("bad", "lab", 4), s) }
         assertThrows(IllegalArgumentException::class.java) { ExamPlanning.validateAssessment(exam("wrong", "math", 4).copy(kind = AssessmentKind.FINAL), s) }
-        assertThrows(IllegalArgumentException::class.java) { ExamPlanning.validateAssessment(exam("outside", "math", 30), s) }
+        ExamPlanning.validateAssessment(exam("outside", "math", 30), s)
+    }
+    @Test fun completeRoutineReplacesTheEstimateForFocusAndClassSuppression() {
+        val early = exam("math-exam", "math", 1)
+        val late = exam("circuits-exam", "circuits", 8, "23:00")
+        val complete = data().copy(assessments = listOf(late, early))
+        val window = complete.examWindows.getValue(period.id)
+        assertTrue(window.usesDetailedRoutine)
+        assertEquals(day.plusDays(1).toString(), window.period.start)
+        assertEquals(day.plusDays(9).toString(), window.period.end)
+        assertTrue(Recurrence.focus(day.minusDays(5), complete, prefs.copy(focusLeadDays = 6)).active)
+        assertFalse(Recurrence.focus(day.plusDays(10), complete, prefs).active)
+        fun lesson(offset: Long): Occurrence {
+            val start = day.plusDays(offset).atTime(9, 0)
+            return Occurrence("lesson", math.id, "rule", start.toLocalDate().toString(),
+                start.toString(), start.plusHours(1).toString())
+        }
+        assertTrue(Recurrence.suppressed(lesson(1), complete))
+        assertTrue(Recurrence.suppressed(lesson(9), complete))
+        assertFalse(Recurrence.suppressed(lesson(10), complete))
+        val midnight = complete.copy(assessments = listOf(late.copy(durationMinutes = 60), early))
+        assertEquals(day.plusDays(8).toString(), midnight.examWindows.getValue(period.id).period.end)
+        val incomplete = complete.copy(assessments = listOf(early, late.copy(at = null), exam("legacy-lab", "lab", 22)))
+        assertEquals(ExamWindow(period), incomplete.examWindows.getValue(period.id))
+        assertEquals(period, complete.periods.single())
     }
     @Test fun courseWithSemesterExamsCannotBeChangedIntoALab() {
         assertThrows(IllegalArgumentException::class.java) { LabCourses.validateCourseChange(data(), math.copy(type = CourseType.LAB)) }
@@ -68,7 +92,8 @@ class ExamPlanningTest {
         val off = s.copy(periods = listOf(period.copy(focusOverride = FocusOverride.OFF)))
         assertTrue(DayPlanner.build(day, off, prefs.copy(autoFillDay = true)).projectMinutes > 0)
         val rule = ScheduleRule("r", "math", 2, "10:00", anchorDate = semester.start)
-        val o = Recurrence.generateOccurrences(semester, math, rule).first { it.originalDate >= period.start }
+        val effective = off.examWindows.getValue(period.id).period
+        val o = Recurrence.generateOccurrences(semester, math, rule).first { it.originalDate in effective.start..effective.end }
         assertTrue(Recurrence.suppressed(o, off))
     }
     @Test fun automaticFocusSelectsNewAndReviewOnlyFromTheNextTheoryPaper() {

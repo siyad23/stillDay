@@ -73,7 +73,7 @@ import dev.stillday.domain.*
 @Composable private fun WorkSlotEditor(vm: PlannerViewModel, state: AppState, date: String, block: DayBlock,
     old: WorkSlotAssignment?, onClose: () -> Unit) {
     val data = state.data
-    val focus = Recurrence.focus(date.date(), data.periods, state.preferences).active
+    val focus = Recurrence.focus(date.date(), data, state.preferences).active
     var mode by remember { mutableStateOf(if (focus) WorkMode.STUDY else old?.mode ?: if (block.kind == DayBlockKind.PROJECT) WorkMode.PROJECT else WorkMode.STUDY) }
     val selected = remember { mutableStateListOf<String>().apply { addAll(old?.topicIds.orEmpty().filter { id ->
         val topic = data.topics.find { it.id == id && !it.archived }

@@ -60,6 +60,26 @@ class CalendarLayoutTest {
         assertTrue(hourBlocks(day, events).isEmpty())
     }
 
+    @Test fun completedExamRoutineReplacesRangeWithoutAddingEventsOnDaysBetweenPapers() {
+        val period = ExamPeriod("mid", course.semesterId, "Midsemester", day.minusDays(2).toString(), day.plusDays(6).toString())
+        val second = course.copy(id = "second")
+        val firstPaper = Assessment("first", course.id, "Engineering Mathematics midterm", AssessmentKind.MIDSEMESTER,
+            at = day.atTime(8, 0).toString(), periodId = period.id)
+        val secondPaper = firstPaper.copy(id = "second", courseId = second.id, at = day.plusDays(3).atTime(8, 0).toString())
+        val data = Snapshot(courses = listOf(course, second, lab), periods = listOf(period), assessments = listOf(firstPaper))
+        val exams = setOf(CalendarGroup.EXAMS)
+        fun events(model: CalendarEvents, offset: Long) = model.on(day.plusDays(offset), exams).map { it.id }.toSet()
+        val provisional = CalendarEvents(data, Preferences())
+        assertEquals(setOf("exam-period:mid"), events(provisional, -2))
+        assertEquals(setOf("exam-period:mid", "assessment:first"), events(provisional, 0))
+        val published = CalendarEvents(data.copy(assessments = listOf(firstPaper, secondPaper)), Preferences())
+        assertTrue(events(published, -2).isEmpty())
+        assertEquals(setOf("assessment:first"), events(published, 0))
+        assertTrue(events(published, 1).isEmpty())
+        assertEquals(setOf("assessment:second"), events(published, 3))
+        assertTrue(events(published, 6).isEmpty())
+    }
+
     @Test fun suggestedWorkIsOptionalAndAChosenSlotStaysVisible() {
         val prefs = Preferences()
         val chapter = Chapter("chapter", course.id, "Chapter")

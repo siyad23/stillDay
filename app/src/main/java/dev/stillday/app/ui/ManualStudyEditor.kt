@@ -11,8 +11,8 @@ import dev.stillday.domain.*
 @Composable fun ManualStudyEditor(vm: PlannerViewModel, state: AppState, plan: DailyPlan, onClose: () -> Unit) {
     val s = state.data
     val date = vm.repository.today()
-    val focus = Recurrence.focus(date, s.periods, state.preferences).active
-    val focusSemesters = Recurrence.focus(date, s.periods, state.preferences).periods.map { it.semesterId }.toSet()
+    val focus = Recurrence.focus(date, s, state.preferences).active
+    val focusSemesters = Recurrence.focus(date, s, state.preferences).periods.map { it.semesterId }.toSet()
     val courses = s.courses.filter { course -> (!focus || course.type == CourseType.THEORY) &&
         (course.semesterId in focusSemesters || s.semesters.any { it.id == course.semesterId && date in it.start.date()..it.end.date() }) }.alphabeticalCourses()
     val courseIds = courses.map { it.id }.toSet()

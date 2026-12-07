@@ -5,6 +5,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
+import java.util.Locale
 
 internal enum class CalendarGroup(val label: String, val category: ActivityCategory) {
     CLASSES("Classes", ActivityCategory.CLASS), EXAMS("Exams", ActivityCategory.PRAYER),
@@ -22,7 +23,9 @@ internal data class CalendarEvent(
     val end: LocalDateTime? = null,
     val route: String? = null,
     val mealSlot: String? = null,
-    val exception: Boolean = false
+    val exception: Boolean = false,
+    val lab: Boolean = false,
+    val monthLabel: String = calendarAbbreviation(title)
 ) {
     val occupiesTime: Boolean get() = start != null && end != null && end > start && !exception
     val deadline: Boolean get() = group == CalendarGroup.TASKS && start != null
@@ -39,29 +42,30 @@ internal class CalendarEvents(private val data: Snapshot, private val preference
         val courses = data.courses.associateBy { it.id }
         for (row in data.occurrences) {
             val course = courses[row.courseId] ?: continue
+            if (Recurrence.suppressed(row, data)) continue
             val start = row.start.dateTime()
-            val status = when {
-                row.cancelled -> "Cancelled"
-                Recurrence.suppressed(row, data) -> "Exam period · no class"
-                else -> null
-            }
-            val detail = status ?: listOfNotNull(row.location.ifBlank { null }, "Rescheduled".takeIf { row.overridden }).joinToString(" · ")
+            val detail = if (row.cancelled) "Cancelled" else
+                listOfNotNull(row.location.ifBlank { null }, "Rescheduled".takeIf { row.overridden }).joinToString(" · ")
             add(CalendarEvent("class:${row.id}", course.name, detail, start.toLocalDate(), CalendarGroup.CLASSES,
-                start = start, end = row.end.dateTime(), route = "class:${row.id}", exception = status != null))
+                start = start, end = row.end.dateTime(), route = "class:${row.id}", exception = row.cancelled,
+                lab = course.type == CourseType.LAB))
         }
         for (exam in data.assessments) {
             val day = Recurrence.assessmentDate(exam, data) ?: continue
             val start = exam.at?.dateTime()
-            val detail = listOfNotNull(courses[exam.courseId]?.assessmentLabel(),
+            val course = courses[exam.courseId]
+            val detail = listOfNotNull(course?.assessmentLabel(),
                 if (start == null) "Provisional date · routine pending" else exam.location.ifBlank { null }).joinToString("\n")
             add(CalendarEvent("assessment:${exam.id}", exam.title, detail, day, CalendarGroup.EXAMS, ActivityCategory.DEADLINE,
-                start = start, end = start?.plusMinutes(exam.durationMinutes.toLong()), route = "assessment:${exam.id}"))
+                start = start, end = start?.plusMinutes(exam.durationMinutes.toLong()), route = "assessment:${exam.id}",
+                monthLabel = calendarAbbreviation(course?.name ?: exam.title)))
         }
         for ((id, period) in provisionalPeriods) {
             val start = period.start.date()
             // A range is indexed against the displayed dates in on(), so long periods stay cheap.
             add(CalendarEvent(id, period.name, "Expected · ${dateLabel(period.start)} – ${dateLabel(period.end)}",
-                start, CalendarGroup.EXAMS, ActivityCategory.DEADLINE, route = id))
+                start, CalendarGroup.EXAMS, ActivityCategory.DEADLINE, route = id,
+                monthLabel = if (ExamPlanning.kind(period) == AssessmentKind.FINAL) "FINAL" else "MID"))
         }
         for (assignment in data.assignments.filterNot { it.completed }) {
             val due = assignment.dueAt.dateTime()
@@ -127,6 +131,22 @@ internal class CalendarEvents(private val data: Snapshot, private val preference
                 CalendarEvent(block.id, block.title, block.detail, block.start.toLocalDate(), CalendarGroup.OTHER,
                     block.kind.category(), block.start, block.end, block.route, block.title.takeIf { block.kind == DayBlockKind.MEAL })
             }.toList()
+    }
+}
+
+private val labelWords = Regex("[\\p{L}\\p{N}]+")
+private val romanNumerals = Regex("[IVX]{2,3}")
+private val connectingWords = setOf("and", "for", "of", "the", "to", "in", "a", "an")
+
+internal fun calendarAbbreviation(title: String): String {
+    val words = labelWords.findAll(title).map { it.value }.toList()
+    val significant = words.filterNot { it.lowercase(Locale.ROOT) in connectingWords }.ifEmpty { words }
+    return when (significant.size) {
+        0 -> "•"
+        1 -> significant.single().take(4).uppercase(Locale.ROOT).take(4)
+        else -> significant.take(4).joinToString("") { word ->
+            if (word.matches(romanNumerals)) word else word.take(1)
+        }.uppercase(Locale.ROOT).take(4)
     }
 }
 

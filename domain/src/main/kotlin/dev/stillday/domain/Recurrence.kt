@@ -89,9 +89,11 @@ object Recurrence {
 
     fun suppressed(occurrence: Occurrence, snapshot: Snapshot): Boolean {
         val course = snapshot.courses.find { it.id == occurrence.courseId } ?: return false
-        val date = occurrence.start.dateTime().toLocalDate()
+        val start = occurrence.start.dateTime()
+        val end = occurrence.end.dateTime()
         return snapshot.examWindows.values.any { (period) ->
-            period.semesterId == course.semesterId && date in period.start.date()..period.end.date()
+            period.semesterId == course.semesterId && start < period.end.date().plusDays(1).atStartOfDay() &&
+                end > period.start.date().atStartOfDay()
         }
     }
 

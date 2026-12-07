@@ -79,9 +79,9 @@ class ExamPlanningUiTest {
         val date = rule.onNodeWithText("Date", substring = false)
         date.performTextReplacement(DisplayDates.format(firstDay))
         Espresso.closeSoftKeyboard()
-        rule.onNode(hasTestTag("calendar-date-$firstDay") and hasText("Mathematics midsemester"))
+        rule.onNode(hasTestTag("calendar-date-$firstDay") and hasText("EM"))
             .performScrollTo().assertIsDisplayed()
-        rule.onNode(hasTestTag("calendar-date-${firstDay.minusDays(1)}") and hasText("Midsemester")).assertDoesNotExist()
+        rule.onNode(hasTestTag("calendar-date-${firstDay.minusDays(1)}") and hasText("MID")).assertDoesNotExist()
     }
     @Test fun twoRecurringSlotsHaveIndependentRoomInputsAndGeneratedLocations() {
         ready(); semester()

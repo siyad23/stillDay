@@ -60,7 +60,7 @@ class CalendarViewsUiTest {
         openCalendar()
         text("Month").assertIsSelected()
         rule.onNodeWithContentDescription("Calendar filter: Overview").assertIsSelected()
-        rule.onNode(hasTestTag("calendar-date-$day") and hasText("Quiz · Differential equations")).performScrollTo().assertIsDisplayed()
+        rule.onNode(hasTestTag("calendar-date-$day") and hasText("EM")).performScrollTo().assertIsDisplayed()
         val captureSuffix = if (rule.activity.resources.configuration.fontScale > 1.3f) "-large" else ""
         screenshot("month$captureSuffix")
         rule.onNodeWithTag("calendar-date-$day").performScrollTo().performClick()

@@ -20,13 +20,17 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.stillday.app.PlannerViewModel
 import dev.stillday.app.data.AppState
 import dev.stillday.domain.*
@@ -161,6 +165,7 @@ private const val ALL_EVENTS = "All"
     today: LocalDate, selected: LocalDate, groups: Set<CalendarGroup>, select: (LocalDate) -> Unit, dateControl: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val enlarged = LocalDensity.current.fontScale > 1.3f
+    val previewCount = if (enlarged) 2 else 3
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         dateControl()
@@ -177,56 +182,64 @@ private const val ALL_EVENTS = "All"
                     for (day in week) {
                         val events = eventsByDate.getValue(day)
                         val inMonth = YearMonth.from(day) == month
+                        val previews = events.sortedByDescending { it.group == CalendarGroup.EXAMS && it.occupiesTime }.take(previewCount)
+                        val overflow = events.size - previews.size
                         val dateDescription = buildString {
                             append(dateLabel(day.toString()))
                             if (day == today) append(", today")
                             if (events.isNotEmpty()) {
                                 append(", ")
                                 append(events.groupingBy { it.group }.eachCount().entries.joinToString { "${it.value} ${it.key.label.lowercase()}" })
+                                previews.forEach { append(", ${it.title}") }
                             }
                         }
-                        Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = if (enlarged) 124.dp else 106.dp)
+                        Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = if (enlarged) 100.dp else 88.dp)
                             .background(if (day == selected) colors.surfaceVariant else colors.surfaceContainerLow)
                             .border(.5.dp, colors.outlineVariant)
                             .testTag("calendar-date-$day")
                             .semantics { contentDescription = dateDescription }
-                            .clickable(role = Role.Button) { select(day) }.padding(4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            .clickable(role = Role.Button) { select(day) }.padding(horizontal = 3.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             val style = MaterialTheme.typography.labelMedium
                             if (day == today) Surface(color = colors.primary, contentColor = colors.onPrimary, shape = CircleShape) {
                                 Text(day.dayOfMonth.toString(), Modifier.padding(horizontal = 5.dp), style = style)
                             } else Text(day.dayOfMonth.toString(), style = style, color = if (inMonth) colors.onSurface else colors.onSurfaceVariant)
-                            if (events.isNotEmpty()) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    events.map { it.group }.distinct().take(4).forEach { group ->
-                                        Box(Modifier.size(5.dp).background(calendarAccent(group), CircleShape))
-                                    }
-                                }
-                                val previews = events.sortedByDescending { it.group == CalendarGroup.EXAMS && it.occupiesTime }.take(2)
-                                previews.forEach { event ->
-                                    Text(event.title, Modifier.fillMaxWidth(),
-                                        style = MaterialTheme.typography.labelSmall.copy(hyphens = Hyphens.Auto), color = colors.onSurface)
-                                }
-                                val overflow = events.size - previews.size
-                                if (overflow > 0) Text("+$overflow", style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant, maxLines = 1)
-                            }
+                            previews.forEach { MonthEventLabel(it, enlarged) }
+                            if (overflow > 0) Text("+$overflow", style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant, maxLines = 1)
                         }
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (group in CalendarGroup.entries.filter { it in groups }) Row(
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(7.dp).background(calendarAccent(group), CircleShape))
-                Text(group.label, style = MaterialTheme.typography.labelMedium)
+            for (group in CalendarGroup.entries.filter { it in groups }) {
+                CalendarLegend(group.label, calendarAccent(group))
+                if (group == CalendarGroup.CLASSES) CalendarLegend("Labs", calendarAccent(group, lab = true))
             }
         }
     }
 }
 
-@Composable internal fun calendarAccent(group: CalendarGroup) = activityPalette(group.category, MaterialTheme.colorScheme).accent
+@Composable private fun MonthEventLabel(event: CalendarEvent, enlarged: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val accent = if (event.exception) colors.onSurfaceVariant else calendarAccent(event.group, event.lab)
+    Text(event.monthLabel, Modifier.fillMaxWidth()
+        .background(accent.copy(alpha = .14f).compositeOver(colors.surfaceContainerLow), MaterialTheme.shapes.extraSmall)
+        .padding(horizontal = 1.dp), color = accent, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = if (enlarged) 9.sp else 10.sp,
+            lineHeight = 16.sp, fontWeight = FontWeight.SemiBold))
+}
+
+@Composable private fun CalendarLegend(label: String, accent: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(7.dp).background(accent, CircleShape))
+        Text(label, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable internal fun calendarAccent(group: CalendarGroup, lab: Boolean = false) =
+    activityPalette(if (lab) ActivityCategory.STUDY else group.category, MaterialTheme.colorScheme).accent
 
 @Composable private fun WeekCalendar(days: List<LocalDate>, entries: Map<LocalDate, List<CalendarEvent>>, filter: String,
     openEvent: (CalendarEvent) -> Unit, dateControl: @Composable () -> Unit) {

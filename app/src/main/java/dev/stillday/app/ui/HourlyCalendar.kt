@@ -131,7 +131,8 @@ import java.time.ZoneId
 
 @Composable private fun HourEvent(day: LocalDate, event: CalendarEvent, height: Dp, modifier: Modifier, openEvent: (CalendarEvent) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val accent = if (event.group == CalendarGroup.EXAMS) calendarAccent(event.group) else activityPalette(event.category, colors).accent
+    val accent = if (event.group == CalendarGroup.EXAMS || event.lab) calendarAccent(event.group, event.lab)
+        else activityPalette(event.category, colors).accent
     val fill = accent.copy(alpha = .28f).compositeOver(colors.surfaceContainer)
     val style = MaterialTheme.typography.labelLarge
     val detailStyle = MaterialTheme.typography.labelSmall

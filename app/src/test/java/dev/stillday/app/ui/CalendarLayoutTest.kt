@@ -80,6 +80,37 @@ class CalendarLayoutTest {
         assertTrue(events(published, 6).isEmpty())
     }
 
+    @Test fun examWindowHidesClassesAndLabsIncludingGapsAndBoundaryDays() {
+        val semester = Semester(course.semesterId, "Semester", day.minusWeeks(5).toString(), day.plusWeeks(5).toString())
+        val period = ExamPeriod("final", semester.id, "Final", day.minusDays(2).toString(), day.plusDays(6).toString())
+        val paper = Assessment("paper", course.id, "Final paper", AssessmentKind.FINAL, day.atTime(9, 0).toString(), periodId = period.id)
+        val last = paper.copy(id = "last", at = day.plusDays(2).atTime(9, 0).toString())
+        val classes = (-1L..3).flatMap { offset -> listOf(course, lab).map { item ->
+            val date = day.plusDays(offset)
+            occurrence.copy(id = "${item.id}:$offset", courseId = item.id, originalDate = date.toString(),
+                start = date.atTime(10, 0).toString(), end = date.atTime(11, 0).toString(), cancelled = offset == 1L)
+        } } + occurrence.copy(id = "overnight", start = day.minusDays(1).atTime(23, 0).toString(), end = day.atTime(1, 0).toString())
+        val snapshot = Snapshot(semesters = listOf(semester), courses = listOf(course, lab), occurrences = classes,
+            periods = listOf(period), assessments = listOf(paper, last))
+        val calendar = CalendarEvents(snapshot, Preferences())
+        for (offset in 0L..2) {
+            assertTrue(calendar.on(day.plusDays(offset), groups).none { it.group == CalendarGroup.CLASSES })
+        }
+        assertEquals(listOf("assessment:paper"), calendar.on(day, setOf(CalendarGroup.EXAMS)).map { it.id })
+        assertEquals(setOf("class:course:-1", "class:lab:-1"), calendar.on(day.minusDays(1), setOf(CalendarGroup.CLASSES)).map { it.id }.toSet())
+        assertEquals(2, calendar.on(day.plusDays(3), setOf(CalendarGroup.CLASSES)).size)
+        val provisional = CalendarEvents(snapshot.copy(assessments = emptyList()), Preferences())
+        assertTrue(provisional.on(day.plusDays(3), setOf(CalendarGroup.CLASSES)).isEmpty())
+    }
+
+    @Test fun compactLabelsKeepMeaningfulInitialsAndRomanNumerals() {
+        assertEquals("EM", calendarAbbreviation("Engineering Mathematics"))
+        assertEquals("MDII", calendarAbbreviation("Machine Design II"))
+        assertEquals("CEIA", calendarAbbreviation("Control Engineering and Industrial Automation"))
+        assertEquals("AL", calendarAbbreviation("Automobile Lab"))
+        assertEquals("READ", calendarAbbreviation("Reading"))
+    }
+
     @Test fun suggestedWorkIsOptionalAndAChosenSlotStaysVisible() {
         val prefs = Preferences()
         val chapter = Chapter("chapter", course.id, "Chapter")

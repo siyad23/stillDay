@@ -55,7 +55,8 @@ class PlannerTest {
         val o = Occurrence("o", "c", "r", day.toString(), day.atTime(10, 0).toString(), day.atTime(11, 0).toString())
         val s = data(emptyList()).copy(periods = listOf(period))
         assertTrue(Recurrence.suppressed(o, s))
-        assertFalse(Recurrence.suppressed(o.copy(start = day.minusDays(1).atTime(10, 0).toString()), s))
+        assertFalse(Recurrence.suppressed(o.copy(start = day.minusDays(1).atTime(10, 0).toString(),
+            end = day.minusDays(1).atTime(11, 0).toString()), s))
     }
     @Test fun attendanceExcludesUnmarkedExcusedAndCancelled() {
         val occurrences = Attendance.entries.mapIndexed { i, status -> Occurrence("o$i", "c", "r", day.toString(), day.atTime(10, 0).toString(), day.atTime(11, 0).toString(), attendance = status) }

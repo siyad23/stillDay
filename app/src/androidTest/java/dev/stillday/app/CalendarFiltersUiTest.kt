@@ -25,7 +25,9 @@ class CalendarFiltersUiTest {
             assessments = demo.assessments.map { it.copy(at = day.atTime(12,0).toString()) } +
                 Assessment("filter-paper", "demo-math", "Midsemester paper", AssessmentKind.MIDSEMESTER, periodId = period.id),
             occurrences = demo.occurrences.map { if (it.courseId == "demo-math") it.copy(cancelled = true) else it } +
-                Occurrence("filter-lab", "demo-lab", "demo-slot-3", day.toString(), day.atTime(9,0).toString(), day.atTime(11,0).toString()),
+                Occurrence("filter-lab", "demo-lab", "demo-slot-3", day.toString(), day.atTime(9,0).toString(), day.atTime(11,0).toString()) +
+                Occurrence("filter-after", "demo-math", "demo-slot-1", day.plusDays(3).toString(),
+                    day.plusDays(3).atTime(10,0).toString(), day.plusDays(3).atTime(11,0).toString()),
             assignments = demo.assignments.map { it.copy(dueAt = day.atTime(23,59).toString()) }) }
     }
     private fun open() {
@@ -48,9 +50,11 @@ class CalendarFiltersUiTest {
         rule.onNodeWithText("Meals", substring = false).assertDoesNotExist()
         rule.onNodeWithText("Circuit analysis worksheet", substring = false).assertDoesNotExist()
         filter("Classes")
-        // Cancelled and exam-suppressed occurrences still belong to Classes.
-        rule.onNodeWithText("Engineering Mathematics", substring = false).performScrollTo().assertIsDisplayed()
-        rule.onAllNodesWithText("Circuits Lab", substring = false).onFirst().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Day", substring = false).performClick()
+        rule.onNodeWithText("Engineering Mathematics", substring = false).assertDoesNotExist()
+        rule.onNodeWithText("Circuits Lab", substring = false).assertDoesNotExist()
+        rule.onNodeWithText("Electrical Circuits", substring = false).assertDoesNotExist()
+        rule.onNodeWithText("Week", substring = false).performClick()
         rule.onNodeWithText("Quiz · Differential equations", substring = false).assertDoesNotExist()
         rule.onNodeWithText("Breakfast", substring = false).assertDoesNotExist()
         filter("Tasks")
@@ -63,7 +67,11 @@ class CalendarFiltersUiTest {
         rule.onNodeWithText("Quiz · Differential equations", substring = false).assertDoesNotExist()
         rule.onNodeWithText("Circuits Lab", substring = false).assertDoesNotExist()
         filter("All")
+        rule.onNodeWithText("Date", substring = false).performScrollTo().performTextReplacement(DisplayDates.format(repo.today().plusDays(3)))
+        Espresso.closeSoftKeyboard()
         rule.onAllNodesWithText("Engineering Mathematics", substring = false).onFirst().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Date", substring = false).performScrollTo().performTextReplacement(DisplayDates.format(repo.today()))
+        Espresso.closeSoftKeyboard()
         rule.onAllNodesWithText("Quiz · Differential equations", substring = false).onFirst().performScrollTo().assertIsDisplayed()
     }
     @Test fun filterPersistsAcrossEventBackWeekModeDatesAndRecreationAndShowsAnEmptyResult() {

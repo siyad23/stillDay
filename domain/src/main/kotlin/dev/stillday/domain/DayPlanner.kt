@@ -85,7 +85,7 @@ object DayPlanner {
         // Include adjacent dates so meals, prayers and overnight routines clip correctly at midnight.
         (-1L..1L).forEach { offset ->
             val day = date.plusDays(offset)
-            LifeResolver.meals(day, data, p).filterNot { it.skipped }.forEach { meal ->
+            LifeResolver.meals(day, data, p, notBefore).filterNot { it.skipped }.forEach { meal ->
                 val at = day.atTime(LocalTime.parse(meal.time))
                 add(DayBlock("meal:$day:${meal.slot}", meal.slot, at, at.plusMinutes(meal.durationMinutes.toLong()),
                     DayBlockKind.MEAL, meal.description, "Life"))

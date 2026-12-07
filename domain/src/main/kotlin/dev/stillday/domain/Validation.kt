@@ -15,6 +15,12 @@ object Validation {
         require(p.difficultPercent in 10..100 && p.focusLeadDays in 0..60)
         require(p.eventLeadMinutes in 0..1440 && p.deadlineLeadHours in 0..168)
         ZoneId.of(p.timezone)
+        p.locationVisit?.let { visit ->
+            val since = visit.since.dateTime()
+            visit.plannedReturn?.let { plan ->
+                require(visit.place == Place.OTHER && plan.place != Place.OTHER && plan.at.dateTime() > since)
+            }
+        }
         LocalTime.parse(p.morningTime)
         p.notificationRules.values.forEach { rule ->
             require(rule.sound.length <= 2048 && (rule.sound in setOf("default", "silent") ||

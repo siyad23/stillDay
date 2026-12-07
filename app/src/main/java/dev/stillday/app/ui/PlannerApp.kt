@@ -45,6 +45,9 @@ typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> 
     val pageStates = rememberSaveableStateHolder()
     val navigate: (String) -> Unit = { navigation = navigation.navigate(it) }
     var form by remember { mutableStateOf<FormSpec?>(null) }
+    var locationCheck by remember { mutableStateOf(LocationCheck.IDLE) }
+    var locationRefresh by remember { mutableIntStateOf(0) }
+    var returnPrompt by rememberSaveable { mutableStateOf(false) }
     var assessment by remember { mutableStateOf<AssessmentRequest?>(null) }
     var study by remember { mutableStateOf<StudyItem?>(null) }
     var chapterStudy by remember { mutableStateOf<Chapter?>(null) }
@@ -54,6 +57,16 @@ typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> 
         vm.preferences { it.copy(notifications = allowed, reminderSetupDone = true) }
     }
     LaunchedEffect(vm) { vm.events.collect { snack.showSnackbar(it) } }
+    LaunchedEffect(returnPrompt, form, assessment, study, chapterStudy) {
+        if (returnPrompt && form == null && assessment == null && study == null && chapterStudy == null) {
+            returnPrompt = false
+            val visit = vm.state.value.preferences.locationVisit
+            if (visit?.place == Place.OTHER && visit.plannedReturn == null) form = returnForm(vm, visit)
+        }
+    }
+    if (state.ready && state.preferences.onboardingComplete && studioDay == null) {
+        TravelLocationEffects(vm, state.preferences, locationRefresh, { locationCheck = it }) { returnPrompt = true }
+    }
     LaunchedEffect(state.ready, state.preferences.onboardingComplete) {
         if (state.ready && !state.preferences.onboardingComplete) navigation = PlannerNavigation()
     }
@@ -107,7 +120,7 @@ typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> 
                             route == "Tasks" -> TodayTasksScreen(vm, state, open, navigate)
                             route == "Calendar" -> CalendarScreen(vm, state, open, navigate)
                             route == "University" -> UniversityScreen(vm, state, open, navigate)
-                            route == "Life" -> LifeScreen(vm, state, open, navigate)
+                            route == "Life" -> LifeScreen(vm, state, open, locationCheck) { locationRefresh++ }
                             route == "Planning" -> Page { DayPlanningControls(vm, state, open) }
                             route == "Projects" -> ProjectsScreen(vm, state, open, navigate)
                             route == "Settings" && studioDay != null -> Page {

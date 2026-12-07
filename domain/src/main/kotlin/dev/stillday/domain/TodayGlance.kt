@@ -14,7 +14,7 @@ data class TodayGlance(val lesson: Occurrence?, val meal: GlanceMeal?) {
             val today = now.toLocalDate()
             val meals = (-1L..1L).flatMap { offset ->
                 val day = today.plusDays(offset)
-                LifeResolver.meals(day, data, preferences).filterNot { it.skipped }.map {
+                LifeResolver.meals(day, data, preferences, now).filterNot { it.skipped }.map {
                     GlanceMeal(it, day.atTime(LocalTime.parse(it.time)))
                 }
             }.sortedBy { it.start }

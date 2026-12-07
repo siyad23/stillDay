@@ -117,8 +117,18 @@ object LifeResolver {
         }
     }
 
-    fun resolveLocation(at: LocalDateTime, data: Snapshot): LocationState {
+    fun resolveLocation(at: LocalDateTime, data: Snapshot, preferences: Preferences = Preferences()): LocationState {
         val sorted = data.travel.sortedBy { it.departure }
+        val visit = preferences.locationVisit
+        if (visit != null && at >= visit.since.dateTime() && sorted.none {
+                it.departure.dateTime() > visit.since.dateTime() && it.departure.dateTime() <= at
+            }) {
+            val returnPlace = visit.plannedReturn?.takeIf { it.at.dateTime() <= at }?.place
+            val place = returnPlace ?: visit.place
+            return LocationState(place, when (place) {
+                Place.HOME -> "Home"; Place.UNIVERSITY -> "University hall"; Place.OTHER -> "Away"
+            })
+        }
         val inTransit = sorted.find { !at.isBefore(it.departure.dateTime()) && at.isBefore(it.arrival.dateTime()) }
         if (inTransit != null) return LocationState(null, "Travelling")
         val latest = sorted.lastOrNull { !it.arrival.dateTime().isAfter(at) }
@@ -136,14 +146,20 @@ object LifeResolver {
         })
     }
 
-    fun meals(date: LocalDate, data: Snapshot, preferences: Preferences = Preferences()): List<ResolvedMeal> {
+    fun meals(date: LocalDate, data: Snapshot, preferences: Preferences = Preferences(), now: LocalDateTime? = null): List<ResolvedMeal> {
         val slots = listOf("Breakfast" to preferences.breakfastTime, "Lunch" to preferences.lunchTime, "Dinner" to preferences.dinnerTime)
         return slots.map { (slot, defaultTime) ->
             val template = data.meals.find { it.weekday == date.dayOfWeek.value && it.slot == slot }
             val override = data.mealOverrides.find { it.date == date.toString() && it.slot == slot }
-            val time = override?.time ?: template?.time ?: defaultTime
-            val location = resolveLocation(date.atTime(LocalTime.parse(time)), data)
-            val normallySkipped = template?.defaultPlan == MealDefault.SKIP
+            fun locationAt(time: String): LocationState {
+                val starts = date.atTime(LocalTime.parse(time))
+                val activeMeal = now?.takeIf { it >= starts && it < starts.plusMinutes(preferences.mealMinutes.toLong()) }
+                return resolveLocation(activeMeal ?: starts, data, preferences)
+            }
+            val hallTime = template?.time ?: defaultTime
+            val time = override?.time ?: hallTime.takeIf { locationAt(it).place == Place.UNIVERSITY } ?: defaultTime
+            val location = locationAt(time)
+            val normallySkipped = location.place == Place.UNIVERSITY && template?.defaultPlan == MealDefault.SKIP
             val skipped = override?.let { it.action == MealAction.SKIP } ?: normallySkipped
             val usual = when {
                 location.place == Place.UNIVERSITY -> template?.food ?: "Set your hall menu"

@@ -15,12 +15,14 @@ import dev.stillday.app.data.AppState
 import dev.stillday.domain.*
 import java.time.DayOfWeek
 
-@Composable fun LifeScreen(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
+@Composable internal fun LifeScreen(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit,
+    locationCheck: LocationCheck, refreshLocation: () -> Unit) {
     var savedTab by rememberSaveable { mutableStateOf(0) }
     val tab = savedTab.coerceIn(0, 3)
     var weekday by rememberSaveable { mutableStateOf(vm.repository.today().dayOfWeek.value) }
     var expandedRoutine by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteTravel by remember { mutableStateOf<TravelLeg?>(null) }
+    var showManualTravel by rememberSaveable { mutableStateOf(false) }
     val s = state.data
     Page {
         ScrollableTabRow(tab, edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.background, divider = {}) {
@@ -63,27 +65,27 @@ import java.time.DayOfWeek
                         TextButton(onClick = { vm.edit("Override removed") { it.copy(mealOverrides = it.mealOverrides.filterNot { row -> row.id == meal.id }) } }) { Text("Use weekly plan") }
                     }
                 }
-                Text("Hall meals apply while you're at university. Travel changes your location automatically, and a specific meal override always wins.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("The weekly hall menu applies at university. A one-day meal override takes priority.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             1 -> {
-                val location = LifeResolver.resolveLocation(vm.repository.now(), s)
-                QuietCard {
-                    Text("CURRENT LOCATION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(location.name, style = MaterialTheme.typography.titleLarge)
-                    location.inferredArrival?.let { Text("Assumed Monday arrival: ${dateLabel(it)} · ${timeLabel(it)}", style = MaterialTheme.typography.bodyMedium) }
+                TravelPlaces(vm, state, locationCheck, refreshLocation, open)
+                TextButton(onClick = { showManualTravel = !showManualTravel }) {
+                    Text(if (showManualTravel) "Hide planned trips" else "Planned trips")
                 }
-                SectionTitle("Travel plans", "Add travel") { open(Forms.travel(vm)) }
-                s.travel.filterNot { it.isReturn }.sortedBy { it.departure }.forEach { trip ->
-                    val back = s.travel.find { it.tripId == trip.tripId && it.isReturn }
-                    QuietCard {
-                        ItemRow("${trip.origin.name.pretty()} → ${if (trip.destination == Place.OTHER) trip.destinationName else trip.destination.name.pretty()}",
-                            "${dateLabel(trip.departure)} ${timeLabel(trip.departure)} → ${dateLabel(trip.arrival)} ${timeLabel(trip.arrival)}", category = ActivityCategory.TRAVEL, onClick = { open(Forms.travel(vm, trip)) })
-                        Text(back?.let { "Return ${dateLabel(it.departure)} ${timeLabel(it.departure)} · arrive ${timeLabel(it.arrival)}" }
-                            ?: if (trip.destination == Place.HOME) "One way · Monday return assumed" else "One way", style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { deleteTravel = trip }) { Text("Remove trip") }
+                if (showManualTravel) {
+                    SectionTitle("Travel plans", "Add travel") { open(Forms.travel(vm)) }
+                    s.travel.filterNot { it.isReturn }.sortedBy { it.departure }.forEach { trip ->
+                        val back = s.travel.find { it.tripId == trip.tripId && it.isReturn }
+                        QuietCard {
+                            ItemRow("${trip.origin.name.pretty()} → ${if (trip.destination == Place.OTHER) trip.destinationName else trip.destination.name.pretty()}",
+                                "${dateLabel(trip.departure)} ${timeLabel(trip.departure)} → ${dateLabel(trip.arrival)} ${timeLabel(trip.arrival)}", category = ActivityCategory.TRAVEL, onClick = { open(Forms.travel(vm, trip)) })
+                            Text(back?.let { "Return ${dateLabel(it.departure)} ${timeLabel(it.departure)} · arrive ${timeLabel(it.arrival)}" }
+                                ?: if (trip.destination == Place.HOME) "One way · Monday return assumed" else "One way", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { deleteTravel = trip }) { Text("Remove trip") }
+                        }
                     }
+                    if (s.travel.isEmpty()) Text("No planned trips", style = MaterialTheme.typography.bodyMedium)
                 }
-                if (s.travel.isEmpty()) EmptyState("At university by default", "Add a home trip or another destination so your meal plan follows you.")
             }
             2 -> {
                 SectionTitle("Recurring & one-off", "Add routine") { open(Forms.routine(vm)) }

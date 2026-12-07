@@ -132,6 +132,9 @@ import java.time.ZoneId
         dismissButton = { TextButton(onClick = { importText = null }) { Text("Cancel") } }) }
     if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("Start fresh?") },
         text = { Text("All local records and study history will be erased. Export a backup first to keep a copy.") },
-        confirmButton = { TextButton(onClick = { vm.action { vm.driveBackup.disconnect(); vm.repository.change { Snapshot() }; vm.repository.preferences { it.copy(onboardingComplete = false, demoData = false, notifications = false, manualStudyDate = null, manualStudyTopicIds = emptyList(), manualStudyHardCap = true) }; dev.stillday.app.Reminders.refresh(context, vm.repository) }; reset = false }) { Text("Erase & start again") } },
+        confirmButton = { TextButton(onClick = { vm.action { vm.driveBackup.disconnect(); vm.repository.change { Snapshot() }; vm.repository.preferences {
+            it.copy(onboardingComplete = false, demoData = false, notifications = false, manualStudyDate = null,
+                manualStudyTopicIds = emptyList(), manualStudyHardCap = true, homeLocation = null, universityLocation = null, locationVisit = null)
+        }; dev.stillday.app.Reminders.refresh(context, vm.repository) }; reset = false }) { Text("Erase & start again") } },
         dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
 }

@@ -65,11 +65,12 @@ internal val LocalDayClock = staticCompositionLocalOf<(() -> LocalDateTime)?> { 
         Text(dateLabel(date.toString()), style = MaterialTheme.typography.headlineSmall)
         DayTimeline(schedule, navigate)
         SectionTitle("Meals", "Change one") { open(Forms.mealOverride(vm)) }
-        LifeResolver.meals(date, s, state.preferences).forEach { meal ->
+        val meals = LifeResolver.meals(date, s, state.preferences, now)
+        meals.forEach { meal ->
             ActivityCard(meal.slot, meal.description, if (meal.skipped) ActivityCategory.REST else ActivityCategory.MEAL,
                 time = meal.time, badge = "Meal", status = if (meal.skipped) "Skipped" else "${meal.durationMinutes} min", onClick = { open(Forms.mealOverride(vm, date.toString(), meal.slot)) })
         }
-        if (LifeResolver.meals(date, s, state.preferences).any { it.inferred }) Text("Using your assumed Monday return. Edit travel to change it.", style = MaterialTheme.typography.labelMedium)
+        if (meals.any { it.inferred }) Text("Using your assumed Monday return. Edit travel to change it.", style = MaterialTheme.typography.labelMedium)
     }
 }
 

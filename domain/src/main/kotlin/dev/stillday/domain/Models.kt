@@ -62,7 +62,10 @@ data class Preferences(
     val manualStudyDate: String? = null,
     val manualStudyTopicIds: List<String> = emptyList(),
     val manualStudyHardCap: Boolean = true,
-    val notificationRules: Map<ReminderCategory, NotificationRule> = emptyMap()
+    val notificationRules: Map<ReminderCategory, NotificationRule> = emptyMap(),
+    val homeLocation: SavedLocation? = null,
+    val universityLocation: SavedLocation? = null,
+    val locationVisit: LocationVisit? = null
 )
 
 @Entity(tableName = "semesters") @Serializable

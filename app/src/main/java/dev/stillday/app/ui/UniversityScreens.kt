@@ -18,14 +18,11 @@ import dev.stillday.domain.*
 @Composable fun UniversityScreen(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     val today = vm.repository.today().toString()
     Page {
-        Text("Your university life.", style = MaterialTheme.typography.headlineLarge)
-        Text("Courses, attendance and assessments, semester by semester.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SectionTitle("Semesters", "Add") { open(Forms.semester(vm)) }
+        SectionTitle("Semesters", "Add semester") { open(Forms.semester(vm)) }
         if (state.data.semesters.isEmpty()) EmptyState("Add your first semester", "Start with the semester dates, then add your courses.")
         state.data.semesters.sortedBy { it.start }.forEach { semester ->
             QuietCard {
-                CategoryBadge(ActivityCategory.CLASS, if (today in semester.start..semester.end) "Current semester" else "Semester")
-                ItemRow(semester.title, "${dateLabel(semester.start)} – ${dateLabel(semester.end)}",
+                ItemRow(semester.title, "${dateLabel(semester.start)} – ${dateLabel(semester.end)}", category = ActivityCategory.CLASS,
                     trailing = if (today in semester.start..semester.end) "Current" else null, onClick = { navigate("semester:${semester.id}") })
                 val courses = state.data.courses.filter { it.semesterId == semester.id }
                 Text("${courses.size} courses · ${state.data.periods.count { it.semesterId == semester.id }} exam periods", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -36,7 +33,7 @@ import dev.stillday.domain.*
 
 @Composable fun SemesterScreen(vm: PlannerViewModel, state: AppState, id: String, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     val semester = state.data.semesters.find { it.id == id } ?: return
-    val courses = state.data.courses.filter { it.semesterId == id }
+    val courses = state.data.courses.filter { it.semesterId == id }.alphabeticalCourses()
     Page {
         Text(semester.title, style = MaterialTheme.typography.headlineLarge)
         Text("${dateLabel(semester.start)} to ${dateLabel(semester.end)}", color = MaterialTheme.colorScheme.onSurfaceVariant)

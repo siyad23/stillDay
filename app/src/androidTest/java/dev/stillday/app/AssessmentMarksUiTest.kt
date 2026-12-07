@@ -36,6 +36,7 @@ class AssessmentMarksUiTest {
     private fun calendar() {
         rule.waitUntil(15_000) { rule.onAllNodesWithContentDescription("Open calendar").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Open calendar").performClick()
+        text("Week").performClick()
     }
     private fun selectDate(date: java.time.LocalDate) {
         text("Date").performScrollTo().performTextReplacement(DisplayDates.format(date))

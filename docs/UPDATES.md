@@ -13,7 +13,7 @@ Android confirmation is deliberately required. This is an in-app download/instal
 
 Android or Play Protect may show additional checks or an unknown-developer warning for a sideloaded APK. Stillday does not disable or skip those system checks.
 
-The public release available when this feature was implemented lacked `update.json`. Stillday explains that the release is not configured until a compatible release is published. It does not mistake an old release tag for a newer Android build. The current build uses **versionCode 24 / versionName 1.0.22**, so it can update the previous builds in place when signed with the same key. Subsequent updates must use a version code greater than 24.
+Stillday needs `update.json` on the published release to check whether it can update an installation. Each update must use a `versionCode` greater than the installed APK's code. For example, **1.0.24 / build 26** can update **1.0.23 / build 25** when both APKs are signed with the same key.
 
 ## Choose and preserve the signing identity
 
@@ -44,27 +44,27 @@ Paste into the GitHub secret, then clear the clipboard. The workflow restores th
 
 ## Publish each update
 
-1. Edit only the two version defaults in `app/build.gradle.kts`: **versionCode 24**, **versionName 1.0.22** for this release. Keep the `providers.gradleProperty(...)` expressions; change the values inside `getOrElse(...)`. A later release needs a higher code, for example 25 / 1.0.23. Documentation does not control the APK version.
+1. Set the `versionCode` and `versionName` defaults inside `getOrElse(...)` in `app/build.gradle.kts`. The commands below use **versionCode 26** and **versionName 1.0.24**.
 2. **Commit and push all release changes before creating a tag.** A tag saves a particular commit; it never picks up later changes automatically. From the repository root:
 
    ```powershell
-   python scripts/release-version.py --tag v1.0.22
+   python scripts/release-version.py --tag v1.0.24
    git status --short
    git add -A
    git diff --cached --stat
-   git commit -m "Release v1.0.22 build 24"
+   git commit -m "Release v1.0.24 with AMOLED dashboard and calendar"
    git push origin main
    python scripts/release-version.py --create-tag
-   git push origin v1.0.22
+   git push origin v1.0.24
    ```
 
-   Review the files shown before staging and commit only intended release work. The helper refuses uncommitted changes, a different committed version, or an existing local tag. It creates only a local tag and never pushes or overwrites one. If other files are still modified, commit the intended changes first. In GitHub's tag picker, use the commit containing this version change. Re-running an old workflow uses the old tagged source.
+   Review the staged files for the feature changes as well as the version bump. The helper refuses uncommitted changes, a different committed version, or an existing local tag. It creates a local tag. Re-running a workflow for an existing tag builds the source saved by that tag.
 
 3. Open **Actions → Signed APK release**. It first validates the tag against the checked-out version, then runs domain and app JVM tests and lint, builds a signed release APK using the validated version/code, verifies its signature and actual metadata, and creates a **draft** release containing `Stillday.apk`, `update.json`, and `SHA256SUMS.txt`.
 4. Open **Releases**, review the draft's notes and APK, and select **Publish release**. Leave **Set as a pre-release** unchecked and make it the latest release. Drafts and prereleases are not offered by the app.
 5. In the installed app, select **Settings → App updates → Check for updates** to test the published update immediately.
 
-Tag/version-name disagreement, an unexpected APK build number, missing signing secrets, an unsigned APK or failing checks stops release creation. A reused tag/draft is not silently overwritten. Fix the failed run before retrying, or publish a fresh version/tag. GitHub builds and publication have not been executed from this local implementation session.
+Tag/version-name disagreement, an unexpected APK build number, missing signing secrets, an unsigned APK or failing checks stops release creation. If the tag already has a release, use a fresh version and tag for new source changes.
 
 The regular **Android build** workflow still runs on pushes and pull requests without signing secrets. It verifies the source and provides a development APK; the signed release workflow provides a stable install/update identity.
 
@@ -73,7 +73,7 @@ The regular **Android build** workflow still runs on pushes and pull requests wi
 Build a signed APK with the same key and run this with JDK 17 and Android SDK 36 configured:
 
 ```powershell
-python scripts/create-update-manifest.py --apk path/to/signed.apk --tag v1.0.22 --expected-version-code 24
+python scripts/create-update-manifest.py --apk path/to/signed.apk --tag v1.0.24 --expected-version-code 26
 ```
 
 Upload all three generated files from `artifacts/release/` to a published, latest GitHub release. The script extracts the real version code/name/minimum SDK from the signed APK and calculates its checksum; never hand-edit `update.json` to describe a different APK.

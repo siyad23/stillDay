@@ -27,6 +27,8 @@ class ManualWorkUiTest {
     private fun calendar(day: java.time.LocalDate) {
         rule.waitUntil(15_000) { rule.onAllNodesWithContentDescription("Open calendar").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Open calendar").performClick()
+        rule.onNodeWithText("Day", substring = false).performClick()
+        rule.onNodeWithContentDescription("Show suggested work").performClick()
         rule.onNodeWithText("Date", substring = false).performTextReplacement(DisplayDates.format(day))
         androidx.test.espresso.Espresso.closeSoftKeyboard()
     }
@@ -49,7 +51,7 @@ class ManualWorkUiTest {
         assertEquals(setOf("demo-t1", "demo-t2"), saved.topicIds.toSet())
         assertEquals(block.start.toString(), saved.start); assertEquals(block.end.toString(), saved.end)
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("Space for your day.").assertExists()
+        rule.onNodeWithContentDescription("Calendar filter: All").assertExists()
         rule.onNode(hasSetTextAction() and hasText(DisplayDates.format(day))).assertExists()
         rule.onNodeWithText("Your study session").performScrollTo().assertIsDisplayed()
     }

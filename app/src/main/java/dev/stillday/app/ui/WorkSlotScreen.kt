@@ -80,8 +80,9 @@ import dev.stillday.domain.*
         topic != null && (!focus || data.courses.any { course -> course.type == CourseType.THEORY &&
             data.chapters.any { it.id == topic.chapterId && it.courseId == course.id } })
     }) } }
-    val courses = data.courses.filter { !focus || it.type == CourseType.THEORY }
-    var courseId by remember { mutableStateOf(data.chapters.find { it.id == data.topics.find { it.id in selected }?.chapterId }?.courseId ?: courses.firstOrNull()?.id.orEmpty()) }
+    val courses = data.courses.filter { !focus || it.type == CourseType.THEORY }.alphabeticalCourses()
+    var courseId by remember { mutableStateOf(data.chapters.find { it.id == data.topics.find { it.id in selected }?.chapterId }?.courseId
+        ?: data.courses.firstOrNull { !focus || it.type == CourseType.THEORY }?.id.orEmpty()) }
     var query by remember { mutableStateOf("") }
     var todoId by remember { mutableStateOf(old?.todoId.orEmpty()) }
     val activeProjects = data.projects.filter { it.active }

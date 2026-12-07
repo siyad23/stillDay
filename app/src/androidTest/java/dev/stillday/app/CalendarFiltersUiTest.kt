@@ -31,9 +31,9 @@ class CalendarFiltersUiTest {
     private fun open() {
         rule.waitUntil(15_000) { rule.onAllNodesWithContentDescription("Open calendar").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Open calendar").performClick()
+        rule.onNodeWithText("Week").performClick()
     }
     private fun filter(label: String) {
-        rule.onNodeWithText("Filter calendar").performScrollTo()
         rule.onNodeWithContentDescription("Calendar filter: $label").performScrollTo()
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Calendar filter: $label").performClick()
@@ -50,18 +50,21 @@ class CalendarFiltersUiTest {
         filter("Classes")
         // Cancelled and exam-suppressed occurrences still belong to Classes.
         rule.onNodeWithText("Engineering Mathematics", substring = false).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Circuits Lab", substring = false).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Circuits Lab", substring = false).onFirst().performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Quiz · Differential equations", substring = false).assertDoesNotExist()
         rule.onNodeWithText("Breakfast", substring = false).assertDoesNotExist()
+        filter("Tasks")
+        rule.onNode(hasText("Circuit analysis worksheet", substring = false) and hasText("Assignment submission")).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Do laundry", substring = false).assertDoesNotExist()
         filter("Other routines")
         rule.onNodeWithText("Do laundry", substring = false).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Circuit analysis worksheet", substring = false).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Meals", substring = false).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Circuit analysis worksheet", substring = false).assertDoesNotExist()
+        rule.onAllNodesWithText("Breakfast", substring = false).onFirst().performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Quiz · Differential equations", substring = false).assertDoesNotExist()
         rule.onNodeWithText("Circuits Lab", substring = false).assertDoesNotExist()
         filter("All")
-        rule.onNodeWithText("Engineering Mathematics", substring = false).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Quiz · Differential equations", substring = false).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Engineering Mathematics", substring = false).onFirst().performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Quiz · Differential equations", substring = false).onFirst().performScrollTo().assertIsDisplayed()
     }
     @Test fun filterPersistsAcrossEventBackWeekModeDatesAndRecreationAndShowsAnEmptyResult() {
         open(); filter("Exams")
@@ -71,9 +74,7 @@ class CalendarFiltersUiTest {
         rule.onNodeWithContentDescription("Calendar filter: Exams").assertIsSelected()
         rule.onNodeWithText("Date", substring = false).performScrollTo().performTextReplacement(DisplayDates.format(repo.today().plusYears(2)))
         Espresso.closeSoftKeyboard()
-        rule.onNodeWithText("No quizzes or exams scheduled").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Show whole week", substring = true).performScrollTo()
-        rule.onNode(isToggleable()).performClick()
+        rule.onAllNodesWithText("No quizzes or exams scheduled").onFirst().performScrollTo().assertIsDisplayed()
         rule.activityRule.scenario.recreate()
         rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Calendar filter: Exams").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Calendar filter: Exams").assertIsSelected()

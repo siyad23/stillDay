@@ -40,6 +40,12 @@ fun decodePlannerBackup(text: String): Backup {
 }
 data class AppState(val data: Snapshot = Snapshot(), val preferences: Preferences = Preferences(), val ready: Boolean = false)
 
+internal fun initialPreferences(stored: String?, data: Snapshot): Preferences = when {
+    stored != null -> plannerJson.decodeFromString(stored)
+    data == Snapshot() -> Preferences(theme = ThemeChoice.AMOLED)
+    else -> Preferences()
+}
+
 class PlannerRepository(private val context: Context, private val database: PlannerDatabase,
     private val clock: Clock = Clock.systemUTC()) {
     private val mutex = Mutex()
@@ -54,9 +60,8 @@ class PlannerRepository(private val context: Context, private val database: Plan
         if (!mutable.value.ready) {
             recoverPendingImport()
             val stored = context.settingsStore.data.first()[prefKey]
-            val prefs = stored?.let { plannerJson.decodeFromString<Preferences>(it) } ?: Preferences()
             val data = database.planner().load()
-            mutable.value = AppState(data, prefs, true)
+            mutable.value = AppState(data, initialPreferences(stored, data), true)
         }
     }
 

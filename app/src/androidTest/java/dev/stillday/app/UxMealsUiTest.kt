@@ -103,6 +103,7 @@ class UxMealsUiTest {
         screenshot("ux-today-charcoal")
         rule.onNodeWithContentDescription("Open calendar").performClick()
         screenshot("ux-calendar-charcoal")
+        rule.onNodeWithText("Week").performClick()
         rule.onNodeWithText("Dhuhr").performScrollTo()
         screenshot("ux-calendar-types")
         rule.onNodeWithContentDescription("Back").performClick()

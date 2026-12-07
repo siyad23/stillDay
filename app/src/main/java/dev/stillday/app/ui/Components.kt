@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -44,19 +46,20 @@ fun Experiment.workSummary(): String = "Prework: ${prework.name.pretty()}" +
 fun minutesLabel(minutes: Int): String = if (minutes >= 60) "${minutes / 60}h${if (minutes % 60 != 0) " ${minutes % 60}m" else ""}" else "${minutes}m"
 
 @Composable fun Page(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 100.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
 }
 
 @Composable fun SectionTitle(title: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         if (action != null) TextButton(onClick = onAction) { Text(action) }
     }
 }
 
 @Composable fun QuietCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
@@ -73,7 +76,7 @@ fun minutesLabel(minutes: Int): String = if (minutes >= 60) "${minutes / 60}h${i
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (trailing != null) Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+        if (trailing != null) Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.extraSmall) {
             Text(trailing, Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
         }
         if (onClick != null) Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -116,7 +119,8 @@ data class FormSpec(val title: String, val fields: List<FormField>, val descript
                 val isTime = key.endsWith("time") || key == "morning"
                 if (isDate || isTime) DateTimeField(field.label, values[field.key].orEmpty(), isDate) { values[field.key] = it }
                 else OutlinedTextField(values[field.key].orEmpty(), { values[field.key] = it }, label = { Text(field.label) },
-                    modifier = Modifier.fillMaxWidth(), singleLine = !field.multiline, minLines = if (field.multiline) 3 else 1,
+                    modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
+                    singleLine = !field.multiline, minLines = if (field.multiline) 3 else 1,
                     supportingText = field.helper?.let { { Text(it) } })
             }
         }
@@ -130,7 +134,7 @@ data class FormSpec(val title: String, val fields: List<FormField>, val descript
     val pickerTheme = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) dev.stillday.app.R.style.Theme_Stillday_Picker_Dark else dev.stillday.app.R.style.Theme_Stillday_Picker_Light
     OutlinedTextField(if (isDate) dateLabel(value) else value, { text ->
         onChange(if (isDate) runCatching { DisplayDates.parse(text).toString() }.getOrDefault(text) else text)
-    }, label = { Text(label) }, isError = isError, singleLine = true, modifier = Modifier.fillMaxWidth(),
+    }, label = { Text(label) }, shape = MaterialTheme.shapes.small, isError = isError, singleLine = true, modifier = Modifier.fillMaxWidth(),
         placeholder = if (isDate) { { Text("10 Aug, 2026") } } else null,
         trailingIcon = { IconButton(onClick = {
             if (isDate) {
@@ -145,9 +149,10 @@ data class FormSpec(val title: String, val fields: List<FormField>, val descript
 
 @Composable fun EditorDialog(title: String, onClose: () -> Unit, onSave: () -> Unit, saveLabel: String = "Save", content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(14.dp).heightIn(max = 780.dp).imePadding(), shape = RoundedCornerShape(24.dp)) {
+        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(14.dp).heightIn(max = 780.dp).imePadding(),
+            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(20.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 14.dp))
+                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 14.dp).semantics { heading() })
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onClose) { Text("Cancel") }
@@ -163,7 +168,7 @@ data class FormSpec(val title: String, val fields: List<FormField>, val descript
 @Composable fun ChoiceField(label: String, selected: String, choices: List<Choice>, onSelected: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded, { expanded = !expanded }) {
-        OutlinedTextField(choices.find { it.value == selected }?.label.orEmpty(), {}, readOnly = true,
+        OutlinedTextField(choices.find { it.value == selected }?.label.orEmpty(), {}, readOnly = true, shape = MaterialTheme.shapes.small,
             label = { Text(label) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable))
         ExposedDropdownMenu(expanded, { expanded = false }) {

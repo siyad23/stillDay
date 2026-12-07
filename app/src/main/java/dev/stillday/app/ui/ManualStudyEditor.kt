@@ -14,7 +14,7 @@ import dev.stillday.domain.*
     val focus = Recurrence.focus(date, s.periods, state.preferences).active
     val focusSemesters = Recurrence.focus(date, s.periods, state.preferences).periods.map { it.semesterId }.toSet()
     val courses = s.courses.filter { course -> (!focus || course.type == CourseType.THEORY) &&
-        (course.semesterId in focusSemesters || s.semesters.any { it.id == course.semesterId && date in it.start.date()..it.end.date() }) }
+        (course.semesterId in focusSemesters || s.semesters.any { it.id == course.semesterId && date in it.start.date()..it.end.date() }) }.alphabeticalCourses()
     val courseIds = courses.map { it.id }.toSet()
     val chapters = s.chapters.filter { it.courseId in courseIds }
     val chapterIds = chapters.map { it.id }.toSet()

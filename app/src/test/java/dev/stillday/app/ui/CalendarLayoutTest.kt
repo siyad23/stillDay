@@ -1,0 +1,84 @@
+package dev.stillday.app.ui
+
+import dev.stillday.domain.*
+import java.time.LocalDate
+import java.time.YearMonth
+import org.junit.Assert.*
+import org.junit.Test
+
+class CalendarLayoutTest {
+    private val day = LocalDate.of(2026, 12, 31)
+    private val groups = CalendarGroup.entries.toSet()
+    private val course = Course("course", "semester", "Engineering Mathematics", "MAT 203")
+    private val lab = Course("lab", "semester", "Circuits Lab", type = CourseType.LAB)
+    private val occurrence = Occurrence("lesson", course.id, "rule", day.toString(),
+        day.atTime(9, 0).toString(), day.atTime(10, 15).toString(), "Room 606", overridden = true)
+
+    @Test fun mondayFirstGridCoversEachDayAndYearBoundaries() {
+        val dates = monthGrid(YearMonth.of(2026, 12))
+        assertEquals(LocalDate.of(2026, 11, 30), dates.first())
+        assertEquals(LocalDate.of(2027, 1, 3), dates.last())
+        assertEquals(35, dates.size)
+        val february = monthGrid(YearMonth.of(2028, 2))
+        assertTrue(LocalDate.of(2028, 2, 29) in february)
+        assertEquals(42, monthGrid(YearMonth.of(2026, 8)).size)
+    }
+
+    @Test fun overlappingEventsGetLanesAndOvernightEventsRepeatOnlyWhereTheyOccupyTime() {
+        val exam = Assessment("exam", course.id, "Quiz", at = day.atTime(9, 50).toString(), durationMinutes = 30)
+        val travel = TravelLeg("trip", destination = Place.HOME,
+            departure = day.atTime(23, 30).toString(), arrival = day.plusDays(1).atTime(1, 15).toString())
+        val cancelled = occurrence.copy(id = "cancelled", courseId = lab.id, cancelled = true)
+        val events = CalendarEvents(Snapshot(courses = listOf(course, lab), occurrences = listOf(occurrence, cancelled),
+            assessments = listOf(exam), travel = listOf(travel)), Preferences())
+        val selected = events.on(day, groups)
+        val blocks = hourBlocks(day, selected)
+        val lesson = blocks.single { it.event.id == "class:lesson" }
+        val quiz = blocks.single { it.event.id == "assessment:exam" }
+        assertEquals("Room 606 · Rescheduled", lesson.event.detail)
+        assertEquals(75f, lesson.until - lesson.from)
+        assertEquals(2, lesson.lanes)
+        assertNotEquals(lesson.lane, quiz.lane)
+        assertTrue(selected.single { it.id == "class:cancelled" }.exception)
+        assertFalse(blocks.any { it.event.id == "class:cancelled" })
+        assertEquals(1440f, blocks.single { it.event.id == "travel:trip" }.until)
+        val continuation = hourBlocks(day.plusDays(1), events.on(day.plusDays(1), groups)).single { it.event.id == "travel:trip" }
+        assertEquals(0f, continuation.from)
+        assertEquals(75f, continuation.until)
+        assertFalse(events.on(day.plusDays(2), groups).any { it.id == "travel:trip" })
+    }
+
+    @Test fun tasksRespectTheirDateAndDeadlinesDoNotBlockTime() {
+        val project = Project("project", "Portfolio", day.toString())
+        val milestone = Milestone("milestone", project.id, true, "Publish", day.toString())
+        val assignment = Assignment("assignment", course.id, "Worksheet", day.atTime(15, 0).toString())
+        val data = Snapshot(projects = listOf(project), milestones = listOf(milestone), assignments = listOf(assignment),
+            todos = listOf(Todo("dated", milestone.id, "Proofread", day.toString()), Todo("undated", milestone.id, "Review")))
+        val events = CalendarEvents(data, Preferences()).on(day, setOf(CalendarGroup.TASKS))
+        assertEquals(setOf("Portfolio", "Publish", "Proofread", "Worksheet"), events.map { it.title }.toSet())
+        assertEquals("Worksheet", events.single { it.deadline }.title)
+        assertTrue(hourBlocks(day, events).isEmpty())
+    }
+
+    @Test fun suggestedWorkIsOptionalAndAChosenSlotStaysVisible() {
+        val prefs = Preferences()
+        val chapter = Chapter("chapter", course.id, "Chapter")
+        val topic = Topic("topic", chapter.id, "Topic")
+        val base = Snapshot(courses = listOf(course), chapters = listOf(chapter), topics = listOf(topic))
+        val slot = DayPlanner.build(day, base, prefs).blocks.first { it.flexible }
+        val model = CalendarEvents(base.copy(workSlots = listOf(WorkSlotAssignment(slot.id, day.toString(),
+            slot.start.toString(), slot.end.toString(), WorkMode.STUDY, listOf(topic.id)))), prefs)
+        val hidden = model.on(day, groups)
+        val visible = model.on(day, groups, showSuggestedWork = true)
+        assertEquals("Your study session", hidden.single { it.route?.startsWith("work-slot:") == true }.title)
+        assertTrue(visible.count { it.route?.startsWith("work-slot:") == true } > 1)
+    }
+
+    @Test fun coursesSortByNameThenCodeThenStableId() {
+        val courses = listOf(course.copy(id = "c", name = "zoology"),
+            course.copy(id = "b", name = "Algebra", code = "02"),
+            course.copy(id = "d", name = "algebra", code = "01"),
+            course.copy(id = "a", name = "ALGEBRA", code = "01"))
+        assertEquals(listOf("a", "d", "b", "c"), courses.alphabeticalCourses().map { it.id })
+    }
+}

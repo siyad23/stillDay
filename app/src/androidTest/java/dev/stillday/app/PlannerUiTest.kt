@@ -94,6 +94,7 @@ class PlannerUiTest {
 
     @Test fun calendarAttendanceAndReschedulingPersist() {
         rule.onNodeWithContentDescription("Open calendar").performClick()
+        rule.onNodeWithText("Week").performClick()
         rule.onNode(hasText("10:00") and hasText("Engineering Mathematics")).performScrollTo().performClick()
         rule.onNodeWithText("Present").performClick()
         rule.waitUntil(10_000) { repository.state.value.data.occurrences.any { it.attendance == Attendance.PRESENT } }

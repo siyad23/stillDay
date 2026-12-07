@@ -48,7 +48,7 @@ class NotificationSettingsUiTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Only the reminders you want.").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("silent", repo.state.value.preferences.notificationRule(ReminderCategory.PRAYER).sound)
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("Make it feel like yours.").assertExists()
+        rule.onNodeWithText("Appearance").assertExists()
     }
     @Test fun ringtonePickerResultChangesOnlyTheChosenCategoryAndCancelRetainsIt() {
         open()

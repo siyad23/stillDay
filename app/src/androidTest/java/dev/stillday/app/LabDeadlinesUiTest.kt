@@ -55,6 +55,7 @@ class LabDeadlinesUiTest {
         rule.waitUntil(10_000) { repository.state.value.data.experiments.single().reportDueAt == "${reportDate}T18:00" }
         rule.onNodeWithText("Today").performClick()
         rule.onNodeWithContentDescription("Open calendar").performClick()
+        rule.onNodeWithText("Week").performClick()
         replace("Date", DisplayDates.format(date))
         rule.onNode(hasText("08:00") and hasText("Prework · Deadline experiment")).performScrollTo().performClick()
         rule.onNodeWithText("Edit experiment").performScrollTo().performClick()

@@ -25,7 +25,7 @@ fun String.dateTime(): LocalDateTime = LocalDateTime.parse(this)
 @Serializable enum class Frequency { ONCE, DAILY, WEEKLY, MONTHLY }
 @Serializable enum class Rating(val grade: Int) { AGAIN(1), HARD(3), GOOD(4), EASY(5) }
 @Serializable enum class StudyKind { NEW, REVIEW, EXAM_PREP }
-@Serializable enum class ThemeChoice { SYSTEM, PAPER, SAND, CHARCOAL, MIDNIGHT }
+@Serializable enum class ThemeChoice { SYSTEM, PAPER, SAND, CHARCOAL, MIDNIGHT, AMOLED }
 @Serializable enum class ChapterItemKind { TOPIC, EXERCISE, EXAMPLE }
 @Serializable enum class PracticeStatus { NOT_STARTED, IN_PROGRESS, SOLVED }
 @Serializable enum class WorkMode { STUDY, PROJECT }

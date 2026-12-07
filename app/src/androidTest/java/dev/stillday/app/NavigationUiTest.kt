@@ -46,8 +46,8 @@ class NavigationUiTest {
         back()
         rule.onNodeWithText("Schedule").assertIsSelected()
         rule.onNodeWithText(label).assertIsDisplayed()
-        rule.onNodeWithText(label).performClick()
-        rule.onNodeWithText("Absent").performClick()
+        rule.onNode(hasText(label) and hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.onNodeWithText("Absent").performScrollTo().performClick()
         rule.waitUntil(10_000) { repository.state.value.data.occurrences.any { it.attendance == Attendance.ABSENT } }
         Espresso.pressBack()
         rule.onNodeWithText("Schedule").assertIsSelected()
@@ -82,6 +82,7 @@ class NavigationUiTest {
     @Test fun calendarIsOpenedFromTodayAndPreservesItsSelectedDateWhenReturning() {
         rule.onNodeWithText("Projects").assertExists()
         rule.onNodeWithContentDescription("Open calendar").performClick()
+        rule.onNodeWithText("Week").performClick()
         val nextLab = repository.state.value.data.occurrences
             .filter { it.courseId == "demo-lab" && it.originalDate > repository.today().toString() }
             .minBy { it.start }
@@ -98,7 +99,7 @@ class NavigationUiTest {
 
     @Test fun dedicatedProjectsTabCreatesProjectsUsingTheDisplayedDateFormat() {
         rule.onNodeWithText("Projects").performClick()
-        rule.onNodeWithText("Your projects.").assertExists()
+        rule.onNodeWithText("All projects").assertExists()
         rule.onNodeWithText("Add project").performClick()
         rule.onNodeWithText("Project name").performTextInput("Navigation project")
         rule.onNodeWithText("Finish date").performTextReplacement("10 Aug, 2027")
@@ -114,9 +115,9 @@ class NavigationUiTest {
         back()
         rule.onNodeWithText("Navigation project").assertExists()
         back()
-        rule.onNodeWithText("Your projects.").assertExists()
+        rule.onNodeWithText("All projects").assertExists()
         rule.onNodeWithText("University").performClick()
         rule.onNodeWithText("Projects").performClick()
-        rule.onNodeWithText("Your projects.").assertExists()
+        rule.onNodeWithText("All projects").assertExists()
     }
 }

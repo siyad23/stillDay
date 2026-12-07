@@ -55,9 +55,18 @@ import java.time.ZoneId
     }
     val p = state.preferences
     Page {
-        Text("Make it feel like yours.", style = MaterialTheme.typography.headlineLarge)
         SectionTitle("Appearance")
-        ThemeChoice.entries.forEach { theme -> ThemeOption(theme, when (theme) { ThemeChoice.SYSTEM -> "Follow system"; ThemeChoice.PAPER -> "Paper · soft light"; ThemeChoice.SAND -> "Warm Sand · light"; ThemeChoice.CHARCOAL -> "Charcoal · dark"; ThemeChoice.MIDNIGHT -> "Midnight · dark blue" }, p.theme == theme, { vm.preferences { it.copy(theme = theme) } }) }
+        ThemeChoice.entries.forEach { theme ->
+            val label = when (theme) {
+                ThemeChoice.SYSTEM -> "Follow system"
+                ThemeChoice.PAPER -> "Paper · soft light"
+                ThemeChoice.SAND -> "Warm Sand · light"
+                ThemeChoice.CHARCOAL -> "Charcoal · dark"
+                ThemeChoice.MIDNIGHT -> "Midnight · dark blue"
+                ThemeChoice.AMOLED -> "AMOLED · true black"
+            }
+            ThemeOption(theme, label, p.theme == theme) { vm.preferences { it.copy(theme = theme) } }
+        }
         SectionTitle("Study & exam focus", "Edit") { open(FormSpec("Study preferences", listOf(
             FormField("normal", "Normal study minutes", p.normalMinutes.toString()),
             FormField("focus", "Focus study minutes", p.focusMinutes.toString()),

@@ -1,6 +1,5 @@
 package dev.stillday.app.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -14,97 +13,7 @@ import androidx.compose.ui.semantics.contentDescription
 import dev.stillday.app.PlannerViewModel
 import dev.stillday.app.data.AppState
 import dev.stillday.domain.*
-import java.time.LocalDate
-import java.time.temporal.TemporalAdjusters
 import java.time.DayOfWeek
-
-@Composable fun CalendarScreen(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
-    var selected by rememberSaveable { mutableStateOf(vm.repository.today().toString()) }
-    var week by rememberSaveable { mutableStateOf(false) }
-    var filterName by rememberSaveable { mutableStateOf(CalendarFilter.ALL.name) }
-    val filter = CalendarFilter.valueOf(filterName)
-    var dateError by remember { mutableStateOf(false) }
-    val date = runCatching { selected.date() }.getOrElse { vm.repository.today() }
-    val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val s = state.data
-    val courses = remember(s.courses) { s.courses.associateBy { it.id } }
-    Page {
-        Text("Space for your day.", style = MaterialTheme.typography.headlineLarge)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { selected = date.minusDays(if (week) 7 else 1).toString() }) { Text("Previous") }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { selected = vm.repository.today().toString() }) { Text("Today") }
-            TextButton(onClick = { selected = date.plusDays(if (week) 7 else 1).toString() }) { Text("Next") }
-        }
-        DateTimeField("Date", selected, true, isError = dateError) { selected = it; dateError = runCatching { DisplayDates.parse(it) }.isFailure }
-        Row(verticalAlignment = Alignment.CenterVertically) { Switch(week, { week = it }); Text("  Show whole week") }
-        Text("Filter calendar", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CalendarFilter.entries.forEach { option ->
-                FilterChip(filter == option, { filterName = option.name }, label = { Text(option.label) },
-                    modifier = Modifier.semantics { contentDescription = "Calendar filter: ${option.label}" })
-            }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (0..6).forEach { offset ->
-                val day = monday.plusDays(offset.toLong())
-                FilterChip(day == date, { selected = day.toString() }, label = { Text("${day.dayOfWeek.name.take(3).pretty()} · ${dateLabel(day.toString())}") })
-            }
-        }
-        val days = if (week) (0..6).map { monday.plusDays(it.toLong()) } else listOf(date)
-        days.forEach { day ->
-            SectionTitle(dateLabel(day.toString()))
-            val events = mutableListOf<CalendarItem>()
-            s.occurrences.filter { it.start.take(10) == day.toString() }.forEach { o ->
-                val suppressed = Recurrence.suppressed(o, s)
-                events += CalendarItem(timeLabel(o.start), courses[o.courseId]?.name ?: "Class",
-                    when { o.cancelled -> "Cancelled"; suppressed -> "Exam period · no class"; else -> "${o.location}${if (o.overridden) " · rescheduled" else ""}" }, "class:${o.id}",
-                    if (o.cancelled || suppressed) ActivityCategory.REST else ActivityCategory.CLASS, timeLabel(o.end), CalendarFilter.CLASSES)
-            }
-            s.assessments.filter { Recurrence.assessmentDate(it, s) == day }.forEach { a ->
-                val detail = listOfNotNull(courses[a.courseId]?.assessmentLabel(),
-                    if (a.at == null) "Provisional date · routine pending" else a.location.takeIf { it.isNotBlank() }).joinToString("\n")
-                events += CalendarItem(a.at?.let(::timeLabel) ?: "—", a.title, detail,
-                    "assessment:${a.id}", ActivityCategory.DEADLINE, filter = CalendarFilter.EXAMS)
-            }
-            s.travel.filter { it.departure.take(10) == day.toString() }.forEach { t -> events += CalendarItem(timeLabel(t.departure),
-                "Travel to ${if (t.destination == Place.OTHER) t.destinationName else t.destination.name.pretty()}", "Arrive ${dateLabel(t.arrival)} ${timeLabel(t.arrival)}", category = ActivityCategory.TRAVEL) }
-            s.assignments.filter { it.dueAt.take(10) == day.toString() && !it.completed }.forEach { a -> events += CalendarItem(timeLabel(a.dueAt), a.title, "Assignment submission", "assignment:${a.id}", ActivityCategory.DEADLINE) }
-            s.projects.filter { it.dueDate == day.toString() && it.active }.forEach { p -> events += CalendarItem("23:59", p.title, if (p.courseId == null) "Project finish date" else "Lab project finish date", "project:${p.id}", ActivityCategory.DEADLINE) }
-            LabSubmissions.pending(s).filter { it.dueAt?.toLocalDate() == day }.forEach { item ->
-                events += CalendarItem(timeLabel(item.dueAt.toString()), item.title, "Submission deadline", item.route, ActivityCategory.DEADLINE)
-            }
-            s.milestones.filter { it.dueDate == day.toString() }.forEach { m -> events += CalendarItem("23:59", m.title, "Milestone finish date", "${if (m.project) "project" else "assignment"}:${m.ownerId}", ActivityCategory.DEADLINE) }
-            s.routineOccurrences.filter { it.date == day.toString() && !it.skipped }.forEach { r -> events += CalendarItem(r.time,
-                s.routines.find { it.id == r.routineId }?.title ?: "Routine", "Until ${timeLabel(ActivityTiming.end(r.date, r.time, r.durationMinutes).toString())} · ${if (r.completed) "Completed" else "Routine"}") }
-            DayPlanner.build(day, s, state.preferences).blocks.filter { it.kind !in listOf(DayBlockKind.CLASS, DayBlockKind.LAB, DayBlockKind.ASSESSMENT,
-                DayBlockKind.ROUTINE, DayBlockKind.TRAVEL, DayBlockKind.REST, DayBlockKind.PREPARATION) }.forEach { block ->
-                events += CalendarItem(timeLabel(block.start.toString()), block.title, block.detail, block.route?.takeUnless { it == "Today" }, block.kind.category(), timeLabel(block.end.toString()))
-            }
-            if (Recurrence.focus(day, s.periods, state.preferences).active) Text("Exam focus · assignment and project suggestions paused", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            val visibleEvents = events.filter { filter == CalendarFilter.ALL || it.filter == filter }
-            if (visibleEvents.isEmpty()) Text(when (filter) {
-                CalendarFilter.ALL -> "No scheduled activities"
-                CalendarFilter.EXAMS -> "No quizzes or exams scheduled"
-                CalendarFilter.CLASSES -> "No classes or labs scheduled"
-                CalendarFilter.OTHER -> "No other routines scheduled"
-            }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            visibleEvents.sortedBy { it.time }.forEach { event ->
-                ActivityCard(event.title, event.subtitle, event.category, time = event.time, endTime = event.endTime,
-                    modifier = if (event.route?.startsWith("work-slot:") == true) Modifier.semantics {
-                        contentDescription = "Choose work for ${dateLabel(day.toString())} ${event.time}–${event.endTime}"
-                    } else Modifier, onClick = event.route?.let { { navigate(it) } })
-            }
-            if (!week && filter in listOf(CalendarFilter.ALL, CalendarFilter.OTHER)) {
-                SectionTitle("Meals", "Override") { open(Forms.mealOverride(vm, day.toString())) }
-                LifeResolver.meals(day, s, state.preferences).forEach { meal -> ItemRow("${meal.time} · ${meal.slot}", meal.description, if (meal.skipped) "Skipped" else "${meal.durationMinutes}m", category = ActivityCategory.MEAL, onClick = { open(Forms.mealOverride(vm, day.toString(), meal.slot)) }) }
-            }
-        }
-    }
-}
-private enum class CalendarFilter(val label: String) { ALL("All"), EXAMS("Exams"), CLASSES("Classes"), OTHER("Other routines") }
-private data class CalendarItem(val time: String, val title: String, val subtitle: String, val route: String? = null,
-    val category: ActivityCategory = ActivityCategory.LIFE, val endTime: String? = null, val filter: CalendarFilter = CalendarFilter.OTHER)
 
 @Composable fun LifeScreen(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     var savedTab by rememberSaveable { mutableStateOf(0) }
@@ -114,7 +23,6 @@ private data class CalendarItem(val time: String, val title: String, val subtitl
     var deleteTravel by remember { mutableStateOf<TravelLeg?>(null) }
     val s = state.data
     Page {
-        Text("The everyday, handled.", style = MaterialTheme.typography.headlineLarge)
         ScrollableTabRow(tab, edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.background, divider = {}) {
             listOf("Meals", "Travel", "Routines", "Day plan").forEachIndexed { index, title -> Tab(tab == index, { savedTab = index }, text = { Text(title) }) }
         }
@@ -215,9 +123,12 @@ private data class CalendarItem(val time: String, val title: String, val subtitl
     val today = vm.repository.today()
     val focus = Recurrence.focus(today, data.periods, state.preferences).active
     Page {
-        Text("Your projects.", style = MaterialTheme.typography.headlineLarge)
-        Text("${data.projects.count { it.active }} active · ${data.projects.count { !it.active }} paused",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (data.projects.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SummaryMetric("Active", data.projects.count { it.active }.toString(), ActivityCategory.PROJECT, Modifier.weight(1f))
+                SummaryMetric("Paused", data.projects.count { !it.active }.toString(), ActivityCategory.REST, Modifier.weight(1f))
+            }
+        }
         if (focus) QuietCard {
             Text("Exam focus", style = MaterialTheme.typography.titleMedium)
             Text("Project tasks are paused in Today while you study. Your milestones and deadlines remain visible here.", style = MaterialTheme.typography.bodyMedium)

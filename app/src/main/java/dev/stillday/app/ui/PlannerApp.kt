@@ -16,7 +16,6 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.stillday.app.PlannerViewModel
@@ -72,22 +71,27 @@ typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> 
                     snackbarHost = { SnackbarHost(snack) },
                     topBar = {
                         if (route != "Today" || glassNavigation == null) TopAppBar(title = { Text(if (route.startsWith("work-slot:")) "Time slot" else if (route.startsWith("exam-period:")) "Exam routine" else if (route.contains(':')) route.substringBefore(':').pretty() else if (route == "Today") "stillday" else route,
-                            style = MaterialTheme.typography.titleLarge) },
+                            style = MaterialTheme.typography.headlineSmall) },
                             navigationIcon = { if (navigation.stack.size > 1) IconButton(onClick = { navigation = navigation.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                             actions = {
-                                if (route == "Today") IconButton(onClick = { navigate("Calendar") }) { Icon(Icons.Outlined.CalendarMonth, "Open calendar") }
-                                if (route in listOf("Today", "Calendar")) IconButton(onClick = { assessment = AssessmentRequest() }) { Icon(Icons.Outlined.Add, "Quick add quiz") }
-                                IconButton(onClick = { navigate("Settings") }) { Icon(Icons.Outlined.Tune, "Settings") }
+                                val actionColors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSurface)
+                                if (route == "Today") FilledTonalIconButton(onClick = { navigate("Calendar") }, colors = actionColors) {
+                                    Icon(Icons.Outlined.CalendarMonth, "Open calendar")
+                                }
+                                if (route in listOf("Today", "Calendar")) FilledTonalIconButton(onClick = { assessment = AssessmentRequest() }, colors = actionColors) {
+                                    Icon(Icons.Outlined.Add, "Quick add quiz")
+                                }
+                                FilledTonalIconButton(onClick = { navigate("Settings") }, colors = actionColors) {
+                                    Icon(Icons.Outlined.Tune, "Settings")
+                                }
                             },
                             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
                     },
                     bottomBar = {
-                        if (glassNavigation == null) NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
-                            listOf("Today" to Icons.Outlined.WbSunny, "Projects" to Icons.Outlined.FolderOpen,
-                                "University" to Icons.Outlined.School, "Life" to Icons.Outlined.Spa).forEach { (label, icon) ->
-                                val tabText = if (studioDay != null && label == "University" && LocalDensity.current.fontScale > 1.5f) "Courses" else label
-                                NavigationBarItem(selected = navigation.selectedTab == label, onClick = { navigation = navigation.selectTab(label) }, icon = { Icon(icon, null) }, label = { Text(tabText) })
-                            }
+                        if (glassNavigation == null) {
+                            PlannerTabBar(navigation.selectedTab) { navigation = navigation.selectTab(it) }
                         }
                     },
                     floatingActionButton = {}

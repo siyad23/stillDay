@@ -57,7 +57,7 @@ import dev.stillday.domain.*
     navigate: (String) -> Unit, onAssessment: (String, Assessment?) -> Unit) {
     val s = state.data
     val period = s.periods.find { it.id == id } ?: return
-    val courses = ExamPlanning.theoryCourses(period, s)
+    val courses = ExamPlanning.theoryCourses(period, s).alphabeticalCourses()
     val exams = s.assessments.filter { it.periodId == id && it.kind != AssessmentKind.QUIZ && courses.any { c -> c.id == it.courseId } }
     val dated = exams.filter { it.at != null }
     Page {

@@ -62,22 +62,24 @@ data class ActivityPalette(val accent: Color, val background: Color, val badge: 
 
 internal fun activityPalette(category: ActivityCategory, colors: ColorScheme): ActivityPalette {
     val dark = colors.background.luminance() < 0.5f
+    val amoled = colors.background == Color.Black
     val accent = when (category) {
-        ActivityCategory.STUDY -> if (dark) Color(0xFF91D6B1) else Color(0xFF236149)
+        ActivityCategory.STUDY -> if (amoled) ActiveLime else if (dark) Color(0xFF91D6B1) else Color(0xFF236149)
         ActivityCategory.PRAYER -> if (dark) Color(0xFFD8BBFA) else Color(0xFF68468D)
-        ActivityCategory.CLASS -> if (dark) Color(0xFF9FC7F7) else Color(0xFF28598D)
+        ActivityCategory.CLASS -> if (amoled) TileClass else if (dark) Color(0xFF9FC7F7) else Color(0xFF28598D)
         ActivityCategory.PROJECT -> if (dark) Color(0xFFF1C382) else Color(0xFF80551A)
-        ActivityCategory.MEAL -> if (dark) Color(0xFFF4B59F) else Color(0xFF904832)
+        ActivityCategory.MEAL -> if (amoled) TileMeal else if (dark) Color(0xFFF4B59F) else Color(0xFF904832)
         ActivityCategory.DEADLINE -> if (dark) Color(0xFFF3ACA6) else Color(0xFF963E39)
         else -> if (dark) colors.onSurfaceVariant else Color(0xFF4F5C54)
     }
-    val background = accent.copy(alpha = if (dark) 0.09f else 0.055f).compositeOver(colors.background)
+    val background = if (amoled) colors.surfaceContainer
+        else accent.copy(alpha = if (dark) 0.09f else 0.055f).compositeOver(colors.background)
     return ActivityPalette(accent, background, accent.copy(alpha = if (dark) 0.13f else 0.08f).compositeOver(background))
 }
 
 @Composable fun CategoryBadge(category: ActivityCategory, label: String = category.label) {
     val palette = activityPalette(category, MaterialTheme.colorScheme)
-    Surface(color = palette.badge, shape = RoundedCornerShape(8.dp)) {
+    Surface(color = palette.badge, shape = MaterialTheme.shapes.extraSmall) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(category.icon, null, Modifier.size(14.dp), tint = palette.accent)
             Text(label, color = palette.accent, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -100,7 +102,7 @@ internal fun activityPalette(category: ActivityCategory, colors: ColorScheme): A
     modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val palette = activityPalette(category, MaterialTheme.colorScheme)
     Surface(modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(20.dp), color = palette.background,
+        shape = MaterialTheme.shapes.large, color = palette.background,
         border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.13f))) {
         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (time != null) Column(Modifier.widthIn(min = 50.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

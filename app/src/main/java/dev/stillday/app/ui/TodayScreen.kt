@@ -11,13 +11,6 @@ import androidx.compose.ui.unit.dp
 import dev.stillday.app.PlannerViewModel
 import dev.stillday.app.data.AppState
 import dev.stillday.domain.*
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.compositeOver
 import java.time.LocalDateTime
 
 internal val LocalDayClock = staticCompositionLocalOf<(() -> LocalDateTime)?> { null }
@@ -45,78 +38,22 @@ internal val LocalDayClock = staticCompositionLocalOf<(() -> LocalDateTime)?> { 
 
 @Composable fun TodayScreen(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     val now = currentPlannerTime(vm, state.preferences.timezone)
-    val day = now.toLocalDate()
-    val data = state.data
+    val minute = now.withSecond(0).withNano(0)
     dailyStudyPlan(vm, state, now)
-    val glance = remember(now, data, state.preferences) { TodayGlance.build(now, data, state.preferences) }
-    Page {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(dateLabel(day.toString()), style = MaterialTheme.typography.headlineSmall)
-            if (state.preferences.demoData) Text("Sample day", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        val current = glance.lesson
-        if (current != null) {
-            val course = data.courses.find { it.id == current.courseId }
-            val kind = if (course?.type == CourseType.LAB) "lab" else "class"
-            val whenLabel = if (current.start.dateTime() <= now) "${kind.replaceFirstChar { it.uppercase() }} now" else "Next $kind"
-            val whenDate = if (current.start.take(10) != day.toString()) "${dateLabel(current.start)} \u00b7 " else ""
-            GlanceCard(whenLabel, course?.name ?: kind.replaceFirstChar { it.uppercase() }, current.location.ifBlank { "Room not set" },
-                "$whenDate${timeLabel(current.start)}\u2013${timeLabel(current.end)}", ActivityCategory.CLASS, filled = true,
-                onClick = { navigate("class:${current.id}") })
-        } else GlanceCard("Classes", "No upcoming classes", null, null, ActivityCategory.CLASS)
-
-        val meal = glance.meal
-        if (meal != null) {
-            val label = if (meal.start <= now) "${meal.value.slot} now" else "Next meal \u00b7 ${meal.value.slot}"
-            val time = when {
-                meal.start.toLocalDate() > day -> "Tomorrow · ${meal.value.time}"
-                meal.start.toLocalDate() < day -> "Yesterday · ${meal.value.time}"
-                else -> meal.value.time
-            }
-            GlanceCard(label, meal.value.description, null, time, ActivityCategory.MEAL,
-                onClick = { open(Forms.mealOverride(vm, meal.start.toLocalDate().toString(), meal.value.slot)) })
-        } else GlanceCard("Meals", "No upcoming meals", null, null, ActivityCategory.MEAL)
-
-        Column {
-            ItemRow("Day plan", "Timeline, prayer and work slots", onClick = { navigate("Day plan") })
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ItemRow("Study", "Topics, reviews and exam focus", onClick = { navigate("Study") })
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ItemRow("Tasks", "Routines, lab work and deadlines", onClick = { navigate("Tasks") })
-        }
+    val data = state.data
+    val preferences = state.preferences
+    val glance = remember(now, data, preferences) { TodayGlance.build(now, data, preferences) }
+    val day = now.toLocalDate()
+    val blocks = remember(day, minute, data, preferences) {
+        val today = DayPlanner.build(day, data, preferences, minute).blocks
+        if (now < DayPlanner.wake(day, preferences)) {
+            DayPlanner.build(day.minusDays(1), data, preferences, minute).blocks + today
+        } else today
+    }
+    TodayDashboard(now, data, glance, blocks, preferences.demoData,
+        openMeal = { day, slot -> open(Forms.mealOverride(vm, day, slot)) }, navigate = navigate) {
         DriveBackupNotice(vm) { navigate("Settings") }
     }
-}
-
-@Composable private fun GlanceCard(label: String, title: String, room: String?, time: String?, category: ActivityCategory,
-    filled: Boolean = false, onClick: (() -> Unit)? = null) {
-    val colors = MaterialTheme.colorScheme
-    val palette = activityPalette(category, colors)
-    val dark = colors.background.luminance() < 0.5f
-    val background = when {
-        filled && !dark -> palette.accent
-        filled -> palette.accent.copy(alpha = 0.31f).compositeOver(colors.background)
-        else -> palette.accent.copy(alpha = 0.11f).compositeOver(colors.background)
-    }
-    val ink = if (!filled) colors.onSurface else if (background.luminance() > 0.179f) Color.Black else Color.White
-    val detailInk = if (filled) ink else palette.accent
-    val content: @Composable () -> Unit = {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(category.icon, null, Modifier.size(18.dp), tint = detailInk)
-                Text(label, Modifier.weight(1f), color = detailInk, style = MaterialTheme.typography.labelLarge)
-                if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = detailInk)
-            }
-            Text(title, color = ink, style = MaterialTheme.typography.headlineSmall)
-            room?.let { Text(it, color = ink, style = MaterialTheme.typography.titleLarge) }
-            time?.let { Text(it, color = detailInk, style = MaterialTheme.typography.bodyMedium) }
-        }
-    }
-    val modifier = Modifier.fillMaxWidth()
-    val shape = RoundedCornerShape(16.dp)
-    val border = BorderStroke(1.dp, detailInk.copy(alpha = 0.12f))
-    if (onClick == null) Surface(modifier, shape, background, border = border, content = content)
-    else Surface(onClick, modifier, shape = shape, color = background, border = border, content = content)
 }
 
 @Composable fun TodayPlanScreen(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {

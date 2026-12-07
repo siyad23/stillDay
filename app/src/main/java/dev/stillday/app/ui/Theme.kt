@@ -4,17 +4,30 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.stillday.app.R
 import dev.stillday.domain.ThemeChoice
 
 internal fun stilldayColorScheme(theme: ThemeChoice, systemDark: Boolean): ColorScheme = when (theme) {
+    ThemeChoice.AMOLED -> darkColorScheme(primary = Color(0xFFCDEDAC), onPrimary = Color(0xFF14240D),
+        background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color(0xFF0D0D10), surfaceContainer = Color(0xFF151519),
+        surfaceContainerHigh = Color(0xFF1C1C21), surfaceContainerHighest = Color(0xFF25252B),
+        surfaceBright = Color(0xFF29292E), surfaceDim = Color.Black,
+        surfaceVariant = Color(0xFF222227), onSurface = Color(0xFFF5F4F0),
+        onSurfaceVariant = Color(0xFFB8B7C0), outlineVariant = Color(0xFF33333A),
+        error = Color(0xFFFFB0A5), onError = Color(0xFF451512))
     ThemeChoice.CHARCOAL -> darkColorScheme(primary = Color(0xFF9AD2AE), onPrimary = Color(0xFF183824),
         background = Color(0xFF151917), surface = Color(0xFF151917), surfaceContainer = Color(0xFF202622),
         surfaceVariant = Color(0xFF303A33), onSurface = Color(0xFFE3E9E2), onSurfaceVariant = Color(0xFFB6C1B7), outlineVariant = Color(0xFF364038))
@@ -29,6 +42,34 @@ internal fun stilldayColorScheme(theme: ThemeChoice, systemDark: Boolean): Color
         surfaceVariant = Color(0xFFE2E9DF), onSurface = Color(0xFF242C26), onSurfaceVariant = Color(0xFF626F65), outlineVariant = Color(0xFFD7DFD4))
     ThemeChoice.SYSTEM -> stilldayColorScheme(if (systemDark) ThemeChoice.CHARCOAL else ThemeChoice.PAPER, systemDark)
 }
+
+internal val TileClass = Color(0xFFFF9477)
+internal val TileMeal = Color(0xFFADB9FF)
+internal val ActiveLime = Color(0xFFCDEDAC)
+internal val TileInk = Color(0xFF181517)
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private val Inter = FontFamily(listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
+    Font(R.font.inter_variable, weight = weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+})
+
+private val StilldayTypography = Typography(
+    displayLarge = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 54.sp, lineHeight = 58.sp),
+    displayMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 46.sp),
+    displaySmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 39.sp),
+    headlineLarge = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp),
+    headlineMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp),
+    headlineSmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+    titleLarge = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
+    titleMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+    titleSmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp),
+    bodyLarge = TextStyle(fontFamily = Inter, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontFamily = Inter, fontSize = 14.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontFamily = Inter, fontSize = 12.sp, lineHeight = 17.sp),
+    labelLarge = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp),
+    labelMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 17.sp),
+    labelSmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 15.sp)
+)
 
 @Composable fun StilldayTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
     val base = stilldayColorScheme(choice, isSystemInDarkTheme())
@@ -47,15 +88,9 @@ internal fun stilldayColorScheme(theme: ThemeChoice, systemDark: Boolean): Color
             }
         }
     }
-    MaterialTheme(colorScheme = colors, typography = Typography(
-        displaySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 39.sp),
-        headlineLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 30.sp, lineHeight = 38.sp),
-        headlineSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 23.sp, lineHeight = 30.sp),
-        titleLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 20.sp, lineHeight = 27.sp),
-        titleMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 23.sp),
-        bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-        bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-        labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-        labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
+    MaterialTheme(colorScheme = colors, typography = StilldayTypography, shapes = Shapes(
+        extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(22.dp),
+        extraLarge = RoundedCornerShape(26.dp)
     ), content = content)
 }

@@ -148,7 +148,7 @@ object Forms {
     fun project(vm: PlannerViewModel, old: Project? = null, courseId: String? = null): FormSpec {
         val data = vm.state.value.data
         val linked = old?.courseId ?: courseId
-        val labs = data.courses.filter { it.isProjectLab }
+        val labs = data.courses.filter { it.isProjectLab }.alphabeticalCourses()
         val semesterEnd = data.courses.find { it.id == linked }?.let { course -> data.semesters.find { it.id == course.semesterId }?.end }
         val fields = mutableListOf(FormField("title", "Project name", old?.title.orEmpty()))
         if (labs.isNotEmpty()) fields += FormField("courseId", "Project for", linked.orEmpty(),
@@ -335,6 +335,7 @@ object Forms {
 @Composable fun AssessmentEditor(vm: PlannerViewModel, initialCourseId: String? = null, old: Assessment? = null, initialPeriodId: String? = null, onClose: () -> Unit) {
     val state by vm.state.collectAsState()
     val s = state.data
+    val courses = remember(s.courses) { s.courses.alphabeticalCourses() }
     var courseId by remember { mutableStateOf(old?.courseId ?: initialCourseId ?: s.courses.firstOrNull()?.id.orEmpty()) }
     val initialPeriod = s.periods.find { it.id == initialPeriodId }
     var title by remember { mutableStateOf(old?.title ?: initialPeriod?.let { "${s.courses.find { c -> c.id == initialCourseId }?.name.orEmpty()} · ${it.name}" }.orEmpty()) }
@@ -380,18 +381,23 @@ object Forms {
         } catch (e: Exception) { error = e.message ?: "Check the assessment." }
     }) {
         if (s.courses.isEmpty()) Text("Add a course in University first.")
-        val eligibleCourses = s.courses.filter { (kind == AssessmentKind.QUIZ || it.type == CourseType.THEORY) && (initialPeriod == null || it.semesterId == initialPeriod.semesterId) }
+        val eligibleCourses = courses.filter { (kind == AssessmentKind.QUIZ || it.type == CourseType.THEORY) && (initialPeriod == null || it.semesterId == initialPeriod.semesterId) }
         ChoiceField("Course", courseId, eligibleCourses.map { Choice(it.id, it.name) }) {
             courseId = it; selected.clear()
             if (initialPeriod == null) periodId = ""
         }
         OutlinedTextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
-        val kinds = if (initialPeriod != null) listOf(Choice(ExamPlanning.kind(initialPeriod).name, ExamPlanning.kind(initialPeriod).name.pretty())) else if (s.courses.find { it.id == courseId }?.type == CourseType.LAB) listOf(Choice("QUIZ", "Quiz")) else AssessmentKind.entries.toTypedArray().choices()
+        val kinds = when {
+            initialPeriod != null -> listOf(Choice(ExamPlanning.kind(initialPeriod).name, ExamPlanning.kind(initialPeriod).name.pretty()))
+            (initialCourseId != null || old != null) && courses.any { it.id == courseId && it.type == CourseType.LAB } ->
+                listOf(Choice("QUIZ", "Quiz"))
+            else -> AssessmentKind.entries.toTypedArray().choices()
+        }
         ChoiceField("Assessment type", kind.name, kinds) {
             kind = AssessmentKind.valueOf(it); exact = kind == AssessmentKind.QUIZ
             if (kind != AssessmentKind.QUIZ && s.courses.find { c -> c.id == courseId }?.type != CourseType.THEORY) {
-                courseId = s.courses.firstOrNull { c -> c.type == CourseType.THEORY }?.id.orEmpty(); selected.clear(); periodId = ""
+                courseId = courses.firstOrNull { c -> c.type == CourseType.THEORY }?.id.orEmpty(); selected.clear(); periodId = ""
             }
         }
         if (kind != AssessmentKind.QUIZ) Text("Semester exams apply to theory courses only.", style = MaterialTheme.typography.bodySmall)

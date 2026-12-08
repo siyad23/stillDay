@@ -29,9 +29,9 @@ import java.time.LocalDateTime
 
 private val timelineHiddenKinds = setOf(DayBlockKind.PREPARATION, DayBlockKind.REST, DayBlockKind.SLEEP)
 
-internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>): List<DayBlock> =
+internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>, highlightedIds: Set<String> = emptySet()): List<DayBlock> =
     blocks.asSequence()
-        .filter { it.end > now && it.kind !in timelineHiddenKinds }
+        .filter { it.end > now && it.kind !in timelineHiddenKinds && it.id !in highlightedIds }
         .distinctBy { it.id }
         .sortedBy { it.start }
         .take(4)
@@ -42,21 +42,7 @@ internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>): Li
     notice: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val day = now.toLocalDate()
-    val lesson = glance.lesson
-    val course = data.courses.find { it.id == lesson?.courseId }
-    val kind = if (course?.type == CourseType.LAB) "lab" else "class"
-    val lessonLabel = when {
-        lesson == null -> "Classes"
-        lesson.start.dateTime() <= now -> "${kind.replaceFirstChar(Char::uppercase)} now"
-        else -> "Next $kind"
-    }
-    val lessonTime = lesson?.let { row ->
-        val start = row.start.dateTime()
-        val end = row.end.dateTime()
-        val date = if (start.toLocalDate() == day) null else dateLabel(row.start)
-        val endDate = if (start.toLocalDate() == end.toLocalDate()) "" else "${dateLabel(row.end)} "
-        listOfNotNull(date, "${timeLabel(row.start)}–$endDate${timeLabel(row.end)}").joinToString("\n")
-    }
+    val courses = data.courses.associateBy { it.id }
     val meal = glance.meal
     val mealTime = meal?.let {
         val date = if (it.start.toLocalDate() == day) null else dateLabel(it.start.toString())
@@ -67,31 +53,42 @@ internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>): Li
         meal.start <= now -> "${meal.value.slot} now"
         else -> "Next meal · ${meal.value.slot}"
     }
-    val agenda = dashboardActivities(now, blocks)
+    val exam = glance.nextExam
+    val examCourse = courses[exam?.courseId]
+    val periodName = data.periods.find { it.id == exam?.periodId }?.name
+    val examName = if (examCourse != null && periodName != null && exam?.title == "${examCourse.name} · $periodName") periodName else exam?.title
+    val highlighted = buildSet {
+        glance.lesson?.let { add("class:${it.id}") }
+        glance.followingLessons.forEach { add("class:${it.id}") }
+        exam?.let { add("assessment:${it.id}") }
+        meal?.let { add("meal:${it.start.toLocalDate()}:${it.value.slot}") }
+    }
+    val agenda = dashboardActivities(now, blocks, highlighted)
     Page {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(dateLabel(day.toString()), style = MaterialTheme.typography.displaySmall, modifier = Modifier.semantics { heading() })
             if (sample) Text("Sample day", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
-        BoxWithConstraints {
-            val stacked = maxWidth < 340.dp || LocalDensity.current.fontScale > 1.25f
-            val classTile: @Composable (Modifier) -> Unit = { modifier ->
-                DashboardTile(lessonLabel, course?.name ?: if (lesson != null) kind.replaceFirstChar(Char::uppercase) else "No upcoming classes",
-                    lesson?.location?.ifBlank { "Room not set" }, lessonTime, ActivityCategory.CLASS, TileClass,
-                    modifier, lesson?.let { { navigate("class:${it.id}") } })
-            }
+        ClassGlance(now, glance, courses, navigate)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < 320.dp || LocalDensity.current.fontScale > 1.35f
             val mealTile: @Composable (Modifier) -> Unit = { modifier ->
                 DashboardTile(mealLabel, meal?.value?.description ?: "No upcoming meals", null, mealTime,
                     ActivityCategory.MEAL, TileMeal, modifier, meal?.let {
                         { openMeal(it.start.toLocalDate().toString(), it.value.slot) }
-                    })
+                    }, "meal-glance")
             }
-            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                classTile(Modifier.fillMaxWidth())
+            val examTile: @Composable (Modifier) -> Unit = { modifier ->
+                DashboardTile("Next exam", examName ?: "No exam scheduled", examCourse?.name, exam?.at?.let {
+                    "${dateLabel(it)}\n${timeLabel(it)}"
+                }, ActivityCategory.DEADLINE, TileExam, modifier, exam?.let { { navigate("assessment:${it.id}") } }, "exam-glance")
+            }
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 mealTile(Modifier.fillMaxWidth())
-            } else Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                classTile(Modifier.weight(1f).fillMaxHeight())
+                examTile(Modifier.fillMaxWidth())
+            } else Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 mealTile(Modifier.weight(1f).fillMaxHeight())
+                examTile(Modifier.weight(1f).fillMaxHeight())
             }
         }
         DashboardShortcuts(navigate)
@@ -100,7 +97,8 @@ internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>): Li
             Text("Today’s activity", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
             TextButton(onClick = { navigate("Day plan") }) { Text("Full schedule") }
         }
-        if (agenda.isEmpty()) EmptyState("Nothing else on the schedule", "Open Day plan to see the full day.")
+        if (agenda.isEmpty()) Text("No other upcoming activities", Modifier.padding(bottom = 8.dp),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         else Column {
             agenda.forEachIndexed { index, block ->
                 val action: (() -> Unit)? = when {
@@ -119,27 +117,75 @@ internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>): Li
     }
 }
 
+@Composable private fun ClassGlance(now: LocalDateTime, glance: TodayGlance, courses: Map<String, Course>, navigate: (String) -> Unit) {
+    val lesson = glance.lesson
+    val course = courses[lesson?.courseId]
+    val kind = if (course?.type == CourseType.LAB) "lab" else "class"
+    val label = when {
+        lesson == null -> "Classes"
+        lesson.start.dateTime() <= now -> "${kind.replaceFirstChar(Char::uppercase)} now"
+        else -> "Next $kind"
+    }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            DashboardTile(label, course?.name ?: if (lesson == null) "No upcoming classes" else kind.replaceFirstChar(Char::uppercase),
+                lesson?.location?.ifBlank { "Room not set" }, lesson?.let { row ->
+                    val date = row.start.dateTime().toLocalDate()
+                    listOfNotNull(date.takeIf { it != now.toLocalDate() }?.let(DisplayDates::format), lessonTime(row)).joinToString(" · ")
+                }, ActivityCategory.CLASS, TileClass, Modifier.fillMaxWidth(), lesson?.let { { navigate("class:${it.id}") } },
+                "class-glance", compact = true)
+            if (glance.followingLessons.isNotEmpty()) {
+                val day = glance.followingLessons.first().start.dateTime().toLocalDate()
+                val heading = if (day == now.toLocalDate()) "Later today" else "Tomorrow’s classes"
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
+                    Text(heading, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { heading() },
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    glance.followingLessons.forEachIndexed { index, row ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(Modifier.fillMaxWidth().clickable { navigate("class:${row.id}") }.testTag("following-class-${row.id}")
+                            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(courses[row.courseId]?.name ?: "Class", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text("${lessonTime(row)} · ${row.location.ifBlank { "Room not set" }}",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun lessonTime(row: Occurrence): String {
+    val endDate = if (row.start.dateTime().toLocalDate() == row.end.dateTime().toLocalDate()) "" else "${dateLabel(row.end)} "
+    return "${timeLabel(row.start)}–$endDate${timeLabel(row.end)}"
+}
+
 @Composable private fun DashboardTile(label: String, title: String, detail: String?, time: String?,
-    category: ActivityCategory, fill: Color, modifier: Modifier, action: (() -> Unit)?) {
+    category: ActivityCategory, fill: Color, modifier: Modifier, action: (() -> Unit)?, tag: String, compact: Boolean = false) {
     val content: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Icon(category.icon, null, Modifier.size(17.dp))
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             }
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.weight(1f))
+            Text(title, style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium)
+            if (!compact) Spacer(Modifier.weight(1f))
             if (time != null || action != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    if (time != null) Text(time, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    if (time != null) Text(time, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     if (action != null) Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(16.dp))
                 }
             }
         }
     }
     val shape = MaterialTheme.shapes.large
-    val height = modifier.heightIn(min = 146.dp).testTag(if (category == ActivityCategory.CLASS) "class-glance" else "meal-glance")
+    val height = modifier.heightIn(min = if (compact) 0.dp else 142.dp).testTag(tag)
     if (action == null) Surface(height, shape, fill, TileInk, content = content)
     else Surface(action, height, shape = shape, color = fill, contentColor = TileInk, content = content)
 }
@@ -176,8 +222,8 @@ internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>): Li
     val details = listOfNotNull(courseLabel, block.detail.takeIf {
         it.isNotBlank() && (block.kind in listOf(DayBlockKind.CLASS, DayBlockKind.LAB, DayBlockKind.MEAL, DayBlockKind.ASSESSMENT) || block.manual)
     }).joinToString(" · ")
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-        .then(if (action != null) Modifier.clickable(onClick = action) else Modifier),
+    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).height(IntrinsicSize.Min)
+        .then(if (action != null) Modifier.clickable(onClick = action) else Modifier).padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(38.dp).fillMaxHeight()) {
             Canvas(Modifier.matchParentSize()) {
@@ -190,7 +236,7 @@ internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>): Li
                 Icon(category.icon, null, Modifier.size(16.dp), tint = palette.accent)
             }
         }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp),
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(block.title, style = MaterialTheme.typography.titleMedium)
             if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

@@ -49,4 +49,35 @@ class TodayGlanceTest {
         assertEquals(cancelled, revised[cancelled.id])
         assertEquals(rescheduled, revised[rescheduled.id])
     }
+
+    @Test fun remainingClassesUseTodayOrTomorrowAndDoNotRepeatTheLeadClass() {
+        fun lesson(id: String, offset: Long, hour: Int, cancelled: Boolean = false): Occurrence {
+            val start = day.plusDays(offset).atTime(hour, 0)
+            return occurrence.copy(id = id, start = start.toString(), end = start.plusHours(1).toString(), cancelled = cancelled)
+        }
+        val afternoon = lesson("afternoon", 0, 16)
+        val tomorrow = lesson("tomorrow", 1, 9)
+        val laterTomorrow = lesson("later-tomorrow", 1, 14)
+        val snapshot = data.copy(occurrences = listOf(laterTomorrow, afternoon, lesson("cancelled", 0, 14, cancelled = true),
+            lesson("past", 0, 9), tomorrow, occurrence, lesson("later", 2, 8)))
+        val now = TodayGlance.build(day.atTime(13, 0), snapshot, Preferences())
+        assertEquals(occurrence, now.lesson)
+        assertEquals(listOf(afternoon), now.followingLessons)
+        val next = TodayGlance.build(day.atTime(17, 0), snapshot, Preferences())
+        assertEquals(tomorrow, next.lesson)
+        assertEquals(listOf(laterTomorrow), next.followingLessons)
+    }
+
+    @Test fun nextExamSelectsTheFirstFutureDatedTheoryPaper() {
+        val course = lab.copy(id = "theory", type = CourseType.THEORY)
+        val period = ExamPeriod("mid", semester.id, "Midsemester", day.toString(), day.plusDays(5).toString())
+        fun paper(id: String, hour: Int, courseId: String = course.id) = Assessment(id, courseId, id,
+            AssessmentKind.MIDSEMESTER, day.atTime(hour, 0).toString(), periodId = period.id)
+        val next = paper("next", 15)
+        val snapshot = data.copy(courses = listOf(course, lab), periods = listOf(period), assessments = listOf(
+            paper("later", 17), paper("past", 12), paper("lab", 14, lab.id), paper("pending", 14).copy(at = null),
+            paper("quiz", 14).copy(kind = AssessmentKind.QUIZ, periodId = null), next))
+        assertEquals(next, TodayGlance.build(day.atTime(13, 0), snapshot, Preferences()).nextExam)
+        assertNull(TodayGlance.build(day.plusDays(1).atStartOfDay(), snapshot, Preferences()).nextExam)
+    }
 }

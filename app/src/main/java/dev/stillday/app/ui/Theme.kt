@@ -45,6 +45,7 @@ internal fun stilldayColorScheme(theme: ThemeChoice, systemDark: Boolean): Color
 
 internal val TileClass = Color(0xFFFF9477)
 internal val TileMeal = Color(0xFFADB9FF)
+internal val TileExam = Color(0xFFF1CF94)
 internal val ActiveLime = Color(0xFFCDEDAC)
 internal val TileInk = Color(0xFF181517)
 

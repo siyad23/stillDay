@@ -34,7 +34,12 @@ class TodayGlanceUiTest {
                         end = now.plusMinutes(50).toString(), location = "Room 301", overridden = true)
                     else -> row.copy(cancelled = true)
                 }
-            },
+            } + Occurrence("glance-following", "demo-circuits", "demo-slot-2", date.plusDays(1).toString(),
+                date.plusDays(1).atTime(14, 30).toString(), date.plusDays(1).atTime(15, 45).toString(), "Room 606"),
+            periods = listOf(ExamPeriod("glance-mid", "demo-semester", "Midsemester", date.plusDays(4).toString(),
+                date.plusDays(4).toString(), focusOverride = FocusOverride.OFF)),
+            assessments = demo.assessments + Assessment("glance-exam", "demo-circuits", "Electrical Circuits · Midsemester",
+                AssessmentKind.MIDSEMESTER, date.plusDays(4).atTime(9, 30).toString(), periodId = "glance-mid"),
             mealOverrides = listOf(MealOverride("glance-meal", date.toString(), "Lunch", MealAction.DIFFERENT,
                 food = "Rice, chicken & vegetables", time = now.toLocalTime().toString()))) }
     }
@@ -53,6 +58,16 @@ class TodayGlanceUiTest {
         val food = tileText("meal-glance", "Rice, chicken & vegetables")
         if (rule.activity.resources.configuration.fontScale <= 1.25f) food.assertIsDisplayed()
         else food.performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("following-class-glance-following").assert(hasText("14:30–15:45 · Room 606"))
+        val exam = tileText("exam-glance", "Midsemester")
+        exam.assert(hasText("Electrical Circuits") and hasText("09:30", substring = true))
+        if (rule.activity.resources.configuration.fontScale <= 1.25f) {
+            val classBounds = rule.onNodeWithTag("class-glance").fetchSemanticsNode().boundsInRoot
+            val mealBounds = food.fetchSemanticsNode().boundsInRoot
+            val examBounds = exam.fetchSemanticsNode().boundsInRoot
+            assertTrue(classBounds.width > mealBounds.width && classBounds.width > examBounds.width)
+            assertEquals(mealBounds.top, examBounds.top, 1f)
+        }
         text("Today’s activity").assertExists()
         screenshot("amoled-today")
         for ((tab, heading) in listOf("University" to "Semesters", "Projects" to "All projects", "Life" to "Weekly hall menu")) {
@@ -75,6 +90,7 @@ class TodayGlanceUiTest {
         openHome()
         tileText("class-glance", "Room 301").assertIsDisplayed()
         tileText("meal-glance", "Rice, chicken & vegetables").performScrollTo().assertIsDisplayed()
+        tileText("exam-glance", "Midsemester").performScrollTo().assertIsDisplayed()
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true) and hasText("Today")).assertIsDisplayed()
         screenshot("amoled-large-text")
     }
@@ -91,11 +107,13 @@ class TodayGlanceUiTest {
         runBlocking { repo.preferences { it.copy(theme = ThemeChoice.CHARCOAL) } }
         rule.waitForIdle(); screenshot("today-glance-charcoal")
         tileText("class-glance", "Room 301").performClick(); text("Attendance").assertExists(); back()
-        text("Lunch now").performClick(); text("Change one meal").assertExists(); text("Cancel").performClick()
-        text("Day plan").performClick(); text("Your time").assertExists(); back()
-        text("Study").performClick(); text("Study progress").assertExists(); back()
-        text("Tasks").performClick(); text("Everyday tasks").assertExists(); back()
-        text("Class now").assertIsDisplayed()
+        rule.onNodeWithTag("following-class-glance-following").performScrollTo().performClick(); text("Attendance").assertExists(); back()
+        tileText("exam-glance", "Midsemester").performScrollTo().performClick(); text("Syllabus checklist").assertExists(); back()
+        text("Lunch now").performScrollTo().performClick(); text("Change one meal").assertExists(); text("Cancel").performClick()
+        text("Day plan").performScrollTo().performClick(); text("Your time").assertExists(); back()
+        text("Study").performScrollTo().performClick(); text("Study progress").assertExists(); back()
+        text("Tasks").performScrollTo().performClick(); text("Everyday tasks").assertExists(); back()
+        text("Class now").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun recurringEditFromClassUpdatesFutureTimeAndRoomInCalendarAndKeepsAnOverride() {

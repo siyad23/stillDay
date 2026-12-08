@@ -27,7 +27,12 @@ data class TodayGlance(val lesson: Occurrence?, val meal: GlanceMeal?,
             }.sortedBy { it.start }
             val meal = meals.lastOrNull { it.start <= now && now < it.start.plusMinutes(it.value.durationMinutes.toLong()) }
                 ?: meals.firstOrNull { it.start > now }
-            val nextExam = ExamPlanning.upcoming(data.periods, data, now).firstOrNull()
+            val nextPaper = ExamPlanning.upcoming(data.periods, data, now).firstOrNull()
+            val examOrder = compareBy<Assessment> { it.at!!.dateTime() }.thenBy { it.id }
+            val nextQuiz = data.assessments.asSequence()
+                .filter { it.kind == AssessmentKind.QUIZ && it.at?.dateTime()?.isAfter(now) == true }
+                .minWithOrNull(examOrder)
+            val nextExam = listOfNotNull(nextQuiz, nextPaper).minWithOrNull(examOrder)
             return TodayGlance(lesson, meal, following, nextExam)
         }
     }

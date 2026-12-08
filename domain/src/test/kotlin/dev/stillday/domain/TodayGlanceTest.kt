@@ -68,16 +68,18 @@ class TodayGlanceTest {
         assertEquals(listOf(laterTomorrow), next.followingLessons)
     }
 
-    @Test fun nextExamSelectsTheFirstFutureDatedTheoryPaper() {
+    @Test fun nextExamChoosesBetweenUpcomingQuizzesAndTheoryPapersByTime() {
         val course = lab.copy(id = "theory", type = CourseType.THEORY)
         val period = ExamPeriod("mid", semester.id, "Midsemester", day.toString(), day.plusDays(5).toString())
         fun paper(id: String, hour: Int, courseId: String = course.id) = Assessment(id, courseId, id,
             AssessmentKind.MIDSEMESTER, day.atTime(hour, 0).toString(), periodId = period.id)
         val next = paper("next", 15)
+        val quiz = paper("quiz", 14, lab.id).copy(kind = AssessmentKind.QUIZ, periodId = null)
         val snapshot = data.copy(courses = listOf(course, lab), periods = listOf(period), assessments = listOf(
-            paper("later", 17), paper("past", 12), paper("lab", 14, lab.id), paper("pending", 14).copy(at = null),
-            paper("quiz", 14).copy(kind = AssessmentKind.QUIZ, periodId = null), next))
-        assertEquals(next, TodayGlance.build(day.atTime(13, 0), snapshot, Preferences()).nextExam)
+            paper("later", 17), paper("past", 12), paper("lab", 13, lab.id), paper("pending", 14).copy(at = null), quiz, next))
+        assertEquals(quiz, TodayGlance.build(day.atTime(13, 0), snapshot, Preferences()).nextExam)
+        assertEquals(quiz, TodayGlance.build(day.atTime(13, 0), snapshot.copy(periods = emptyList()), Preferences()).nextExam)
+        assertEquals(next, TodayGlance.build(day.atTime(14, 1), snapshot, Preferences()).nextExam)
         assertNull(TodayGlance.build(day.plusDays(1).atStartOfDay(), snapshot, Preferences()).nextExam)
     }
 }

@@ -79,7 +79,8 @@ internal fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>, hig
                     }, "meal-glance")
             }
             val examTile: @Composable (Modifier) -> Unit = { modifier ->
-                DashboardTile("Next exam", examName ?: "No exam scheduled", examCourse?.name, exam?.at?.let {
+                DashboardTile(if (exam?.kind == AssessmentKind.QUIZ) "Next quiz" else "Next exam",
+                    examName ?: "No exam scheduled", examCourse?.name, exam?.at?.let {
                     "${dateLabel(it)}\n${timeLabel(it)}"
                 }, ActivityCategory.DEADLINE, TileExam, modifier, exam?.let { { navigate("assessment:${it.id}") } }, "exam-glance")
             }

@@ -136,6 +136,25 @@ class TodayGlanceUiTest {
         rule.onNode(hasText("Engineering Mathematics") and hasText("11:25") and hasText("Room 606")).performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun earlierQuizAppearsInTheNextExamCardAndOpensItsDetails() {
+        runBlocking {
+            val quizTime = repo.today().plusDays(2).atTime(8, 15).toString()
+            repo.change { data -> data.copy(assessments = data.assessments.map { exam ->
+                if (exam.kind == AssessmentKind.QUIZ) exam.copy(at = quizTime) else exam
+            }) }
+        }
+        openHome()
+        rule.onNodeWithTag("class-glance").assertIsDisplayed()
+        rule.onNodeWithTag("meal-glance").assertExists()
+        rule.onNodeWithContentDescription("Open calendar").assertIsDisplayed()
+        text("Month").assertDoesNotExist()
+        val quiz = tileText("exam-glance", "Next quiz")
+        quiz.performScrollTo().assertIsDisplayed()
+        quiz.assert(hasText("Quiz · Differential equations") and hasText("Engineering Mathematics") and hasText("08:15", substring = true))
+        quiz.performClick()
+        text("Syllabus checklist").assertExists()
+    }
+
     private fun screenshot(name: String) {
         rule.waitForIdle()
         val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()

@@ -56,7 +56,7 @@ class DriveBackupManager(private val context: Context, private val repository: P
     val api: DriveApi = DriveApi(GoogleDriveTokens(context)), private val links: DriveLinkStore = SharedDriveLinks(context),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
     private val local = RepositoryBackupStore(context, repository)
-    private val engine = BackupSyncEngine(local, api, links)
+    private val engine = BackupSyncEngine(local, api, links, FileBackupBases(File(context.noBackupFilesDir, "drive-sync-base")))
     private val running = Mutex()
     private val queue = Mutex()
     private var observer: Job? = null
@@ -98,9 +98,12 @@ class DriveBackupManager(private val context: Context, private val repository: P
         scope.launch { syncNow() }
     }
 
-    /** False means a persisted worker should retry; consent and conflicts need user action. */
-    suspend fun syncNow(): Boolean {
-        if (!running.tryLock()) return true
+    /**
+     * False means a persisted worker should retry; consent and conflicts need user action. A worker waits for a sync
+     * already in progress and then checks for itself, so a failure in the foreground does not lose its retry.
+     */
+    suspend fun syncNow(wait: Boolean = false): Boolean {
+        if (wait) running.lock() else if (!running.tryLock()) return true
         try {
             repository.initialize()
             if (links.read() == null) { publish(BackupSyncResult(BackupSyncPhase.DISCONNECTED)); return true }
@@ -108,8 +111,14 @@ class DriveBackupManager(private val context: Context, private val repository: P
             val result = engine.sync()
             publish(result)
             return result.phase != BackupSyncPhase.PENDING
-        } catch (error: CancellationException) { throw error }
-        catch (error: DriveAuthException) {
+        } catch (error: CancellationException) {
+            // Leaving the screen or losing the worker's network must not leave the controls disabled as "syncing".
+            if (links.read() != null) {
+                mutable.value = mutable.value.copy(phase = BackupSyncPhase.PENDING, message = "Sync was interrupted. It will be checked again.")
+                enqueue()
+            }
+            throw error
+        } catch (error: DriveAuthException) {
             mutable.value = mutable.value.copy(phase = BackupSyncPhase.AUTH_REQUIRED, message = error.message)
             return true
         } catch (error: Exception) {
@@ -121,11 +130,11 @@ class DriveBackupManager(private val context: Context, private val repository: P
 
     suspend fun list(account: String) = api.list(account)
 
-    suspend fun create(account: String, name: String) = connectionTask { engine.mutex.withLock {
+    suspend fun create(account: String, name: String) = connectionTask(account) { engine.mutex.withLock {
         mutable.value = mutable.value.copy(phase = BackupSyncPhase.SYNCING, message = "Creating your Drive backup.")
         val content = local.read()
         val file = api.create(account, name.trim().ifBlank { "Stillday backup.json" }, content)
-        links.save(DriveLink(account, file.id, file.name, content.hash, System.currentTimeMillis()))
+        engine.connect(DriveLink(account, file.id, file.name, content.hash, System.currentTimeMillis(), file.revision), content)
         mutable.value = DriveBackupState(BackupSyncPhase.SYNCED, links.read(), "Drive backup created. Future changes sync automatically.")
         schedulePeriodic(); enqueue()
     } }
@@ -135,27 +144,27 @@ class DriveBackupManager(private val context: Context, private val repository: P
         api.read(account, file.id) to here.hash
     }
 
-    suspend fun restore(account: String, file: DriveFile, expectedEtag: String, expectedLocalHash: String) = connectionTask { engine.mutex.withLock {
+    suspend fun restore(account: String, file: DriveFile, expectedRevision: String, expectedLocalHash: String) = connectionTask(account) { engine.mutex.withLock {
         mutable.value = mutable.value.copy(phase = BackupSyncPhase.SYNCING, message = "Restoring your Drive backup.")
         val here = local.read()
         val there = api.read(account, file.id)
-        require(there.etag == expectedEtag && here.hash == expectedLocalHash) { "A backup changed after the preview. Open it again before restoring." }
+        require(there.revision == expectedRevision && here.hash == expectedLocalHash) { "A backup changed after the preview. Open it again before restoring." }
         local.preserve(here, there.content)
         local.replace(there.content, here.hash)
-        links.save(DriveLink(account, file.id, file.name, there.content.hash, System.currentTimeMillis(), there.etag))
+        engine.connect(DriveLink(account, file.id, file.name, there.content.hash, System.currentTimeMillis(), there.revision), there.content)
         mutable.value = DriveBackupState(BackupSyncPhase.SYNCED, links.read(), "Drive backup restored. Future changes sync automatically.")
         schedulePeriodic(); enqueue()
     } }
 
     suspend fun disconnect() = engine.mutex.withLock {
         val wasConnected = links.read() != null
-        links.save(null)
+        engine.disconnect()
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
         WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
         mutable.value = DriveBackupState(message = if (wasConnected) "Disconnected. The backup stays in Google Drive." else null)
     }
 
-    suspend fun resolve(useDrive: Boolean) = connectionTask {
+    suspend fun resolve(useDrive: Boolean) = connectionTask(links.read()?.account) {
         val conflict = mutable.value.conflict ?: return@connectionTask
         try { publish(engine.resolve(conflict, useDrive)); enqueue() }
         catch (error: Exception) {
@@ -165,11 +174,13 @@ class DriveBackupManager(private val context: Context, private val repository: P
     }
 
     /** A confirmed restore may remove onboarding from composition. Its commit must outlive that UI. */
-    private suspend fun <T> connectionTask(task: suspend () -> T): T = scope.async {
+    private suspend fun <T> connectionTask(account: String?, task: suspend () -> T): T = scope.async {
         try { task() }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
-            mutable.value = mutable.value.copy(phase = BackupSyncPhase.ERROR,
+            // Reconnect uses the linked account, so it is offered only when that account was refused.
+            val reconnect = error is DriveAuthException && account != null && links.read()?.account == account
+            mutable.value = mutable.value.copy(phase = if (reconnect) BackupSyncPhase.AUTH_REQUIRED else BackupSyncPhase.ERROR,
                 message = error.message ?: "Drive setup could not finish. Your saved copies are retained.")
             throw error
         }
@@ -220,5 +231,5 @@ class DriveBackupManager(private val context: Context, private val repository: P
 }
 
 class DriveBackupWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result = if ((applicationContext as StilldayApplication).driveBackup.syncNow()) Result.success() else Result.retry()
+    override suspend fun doWork(): Result = if ((applicationContext as StilldayApplication).driveBackup.syncNow(wait = true)) Result.success() else Result.retry()
 }

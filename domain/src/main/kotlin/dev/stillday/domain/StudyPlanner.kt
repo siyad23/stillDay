@@ -8,10 +8,34 @@ import kotlin.math.max
 import kotlin.math.min
 
 object StudyPlanner {
+    /** Enough to rank long waits. A lower cap makes large backlogs tie, so long-interval reviews wait much longer. */
+    private const val DEFERRAL_DATES_KEPT = 60
+    private const val FINISHED_DAYS_KEPT = 30L
+
     private data class Candidate(val topic: Topic, val course: Course, val kind: StudyKind, val minutes: Int,
         val deadline: LocalDate?, val overdueRatio: Double, val deferrals: Int, val reason: String)
 
     fun difficult(topic: Topic): Boolean = topic.difficulty >= 4 || topic.lastRating in listOf(Rating.AGAIN, Rating.HARD)
+
+    private fun countsAsDeferral(entry: StudyPlanEntry, topic: Topic, today: LocalDate): Boolean = !entry.completed && !entry.skipped &&
+        entry.date.date().isBefore(today) && (topic.lastStudied == null || entry.date > topic.lastStudied)
+
+    /** Drops past plan rows the planner no longer reads. Row order is retained, so repeated calls return an equal list. */
+    fun pruneHistory(plans: List<StudyPlanEntry>, topics: List<Topic>, today: LocalDate): List<StudyPlanEntry> {
+        val topicMap = topics.associateBy { it.id }
+        val deferralDates = plans.filter { entry -> topicMap[entry.topicId]?.let { countsAsDeferral(entry, it, today) } == true }
+            .groupBy({ it.topicId }, { it.date })
+            .mapValues { (_, dates) -> dates.distinct().sortedDescending().take(DEFERRAL_DATES_KEPT).toSet() }
+        val finishedSince = today.minusDays(FINISHED_DAYS_KEPT)
+        return plans.filter { entry ->
+            val date = entry.date.date()
+            when {
+                !date.isBefore(today) -> true
+                entry.completed || entry.skipped -> !date.isBefore(finishedSince)
+                else -> entry.date in deferralDates[entry.topicId].orEmpty()
+            }
+        }
+    }
 
     fun buildDailyPlan(date: LocalDate, data: Snapshot, preferences: Preferences, budgetOverride: Int? = null, now: LocalDateTime? = null,
         excludedTopicIds: Set<String> = emptySet()): DailyPlan {
@@ -62,8 +86,7 @@ object StudyPlanner {
             val outstanding = if (topic.isProblem && !topic.learned && topic.practiceStatus == PracticeStatus.IN_PROGRESS)
                 topic.reviewMinutes else (totalMinutes - topic.progressMinutes).coerceAtLeast(1)
             val minutes = min(20, outstanding)
-            val deferrals = plansByTopic[topic.id].orEmpty().filter { !it.completed && !it.skipped &&
-                it.date.date().isBefore(date) && (topic.lastStudied == null || it.date > topic.lastStudied) }.map { it.date }.distinct().size
+            val deferrals = plansByTopic[topic.id].orEmpty().filter { countsAsDeferral(it, topic, date) }.map { it.date }.distinct().size
             val overdue = if (due != null) max(0, ChronoUnit.DAYS.between(due, date)).toDouble() / max(1, topic.intervalDays) else 0.0
             val reason = if (manual) "Chosen by you · ${if (topic.learned) "review" else "new learning"}" else when (kind) {
                 StudyKind.NEW -> "${if (topic.isProblem) "Solve ${if (topic.kind == ChapterItemKind.EXERCISE) "exercise" else "example problem"}" else "New topic"}${deadline?.let { " · assessment ${ChronoUnit.DAYS.between(date, it)}d away" } ?: ""}"

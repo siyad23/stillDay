@@ -134,7 +134,7 @@ internal class AgendaViewsFactory(private val context: Context, private val widg
             load(now, WidgetAgenda.build(now, state.data, state.preferences), state.preferences,
                 AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId))
         } catch (error: Exception) {
-            android.util.Log.e("StilldayWidgets", "Could not load agenda collection", error)
+            android.util.Log.e("StilldayWidgets", "Could not load agenda collection: ${error.javaClass.simpleName}")
             rows = listOf(NativeAgendaRow(today, false, "Open Stillday", "Refresh your agenda in the app.", ActivityCategory.LIFE, "Today"))
             more = false
         }

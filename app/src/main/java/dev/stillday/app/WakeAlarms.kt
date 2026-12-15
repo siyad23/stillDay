@@ -31,6 +31,7 @@ object WakeAlarms {
     const val SNOOZE = "dev.stillday.app.SNOOZE_WAKE"
     const val CHANNEL = "wake_alarm"
     const val NOTIFICATION = 74001
+    internal const val MAX_RETRIES = 5
     private val lock = Any()
     private fun registry(context: Context) = context.getSharedPreferences("wake_alarm", Context.MODE_PRIVATE)
     fun allowed(context: Context): Boolean = Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -38,8 +39,8 @@ object WakeAlarms {
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
         context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     fun nextScheduled(context: Context): Long = registry(context).getLong("daily", 0)
-    private fun operation(context: Context, key: String, at: Long = 0) = PendingIntent.getBroadcast(context, if (key == "daily") 74001 else 74002,
-        Intent(context, WakeAlarmReceiver::class.java).setAction(FIRE).putExtra("key", key).putExtra("at", at),
+    private fun operation(context: Context, key: String, at: Long = 0, attempt: Int = 0) = PendingIntent.getBroadcast(context, if (key == "daily") 74001 else 74002,
+        Intent(context, WakeAlarmReceiver::class.java).setAction(FIRE).putExtra("key", key).putExtra("at", at).putExtra("attempt", attempt),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     fun createChannel(context: Context) {
@@ -87,6 +88,23 @@ object WakeAlarms {
         } catch (_: SecurityException) { false }
     }
 
+    /**
+     * Tries a due alarm again in a minute when preferences could not be loaded. It only moves an alarm that is still
+     * registered, and uses the snooze slot so a refresh can schedule the next day or cancel it if the alarm is off.
+     * The retry passes through the same enabled and notification checks before ringing.
+     */
+    internal fun retry(context: Context, key: String, at: Long, attempt: Int): Boolean = synchronized(lock) {
+        if (attempt >= MAX_RETRIES || at == 0L || registry(context).getLong(key, 0) != at ||
+            !allowed(context) || !notificationsAllowed(context)) return@synchronized false
+        val next = System.currentTimeMillis() + 60_000
+        try {
+            val open = PendingIntent.getActivity(context, 74001, Intent(context, MainActivity::class.java).putExtra("widget_route", "Life"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            context.getSystemService(AlarmManager::class.java).setAlarmClock(AlarmManager.AlarmClockInfo(next, open), operation(context, "snooze", next, attempt + 1))
+            registry(context).edit { remove(key); putLong("snooze", next) }
+            true
+        } catch (_: SecurityException) { false }
+    }
+
     fun raiseVolume(context: Context): Boolean = try {
         val audio = context.getSystemService(AudioManager::class.java)
         audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
@@ -111,19 +129,32 @@ class WakeAlarmReceiver : BroadcastReceiver() {
         }
         if (intent.action != WakeAlarms.FIRE) return
         val pending = goAsync()
+        val key = intent.getStringExtra("key") ?: "daily"
+        val at = intent.getLongExtra("at", 0)
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val repository = (context.applicationContext as StilldayApplication).repository
                 repository.initialize()
                 val p = repository.state.value.preferences
                 if (!p.wakeAlarmEnabled || p.prayerTimes.isEmpty() || !WakeAlarms.notificationsAllowed(context)) return@launch
-                if (!WakeAlarms.consume(context, intent.getStringExtra("key") ?: "daily", intent.getLongExtra("at", 0))) return@launch
-                WakeAlarms.refresh(context, p)
+                if (!WakeAlarms.consume(context, key, at)) return@launch
+                try { WakeAlarms.refresh(context, p) }
+                catch (error: Exception) {
+                    // Today's alarm should still ring when the next one could not be scheduled.
+                    Reminders.logFailure("Could not schedule the next wake alarm", error)
+                    Reminders.retryRefresh(context)
+                }
                 try {
                     ContextCompat.startForegroundService(context, Intent(context, WakeAlarmService::class.java).putExtra("high_volume", p.highAlarmVolume))
                 } catch (_: IllegalStateException) {
                     // A device policy can restrict a foreground service. The next day's alarm remains scheduled.
                 } catch (_: SecurityException) { }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Reminders.logFailure("Could not start the wake alarm", error)
+                try { WakeAlarms.retry(context, key, at, intent.getIntExtra("attempt", 0)) }
+                catch (retryError: Exception) { Reminders.logFailure("Could not retry the wake alarm", retryError) }
+                Reminders.retryRefresh(context)
             } finally { pending.finish() }
         }
     }

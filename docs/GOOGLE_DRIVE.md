@@ -24,7 +24,13 @@ The last common content fingerprint determines the action; phone clock differenc
 | Changed | Identical content | Record synchronization without rewriting |
 | Changed | Independently changed | Keep both and request a choice |
 
-Conditional If-Match writes prevent a backup downloaded earlier from overwriting a concurrent Drive revision. A local compare-and-set prevents a downloaded backup from replacing records edited during the download. A missing revision tag, invalid JSON, oversized backup or backup written by a newer app stops replacement. The maximum backup size is 20 MB. Room record ordering and export timestamps are excluded from content-change detection.
+Each Drive revision is identified by the file's headRevisionId and md5Checksum. Drive API v3 has no ETag and no conditional update, so Stillday reads the current revision immediately before uploading and stops if it is not the expected one. After uploading it compares Drive's checksum with the data it sent. **This check is not atomic**: if another device uploads after the check and before Drive finishes storing this upload, its Drive copy is overwritten. That window includes the whole transfer, so it grows with backup size and on slow connections. The overwritten version then exists only on the other device. If that device syncs again, it saves the version as a local safety copy before applying the Drive copy; if it is lost, erased or never syncs, the version is lost.
+
+Before each upload, its fingerprint is saved on this device. If Drive stores the upload but the response is lost, the next sync recognizes it as this device's own change. The last synchronized content is also kept in a device-local file so an app update that adds new settings does not look like an edit. It is excluded from planner backups and deleted on disconnect. The first successful sync on this version creates that file, so it cannot help with a model change that happened earlier.
+
+Connections made by earlier versions, which could not sync because they expected an ETag, recover on the next sync without reconnecting.
+
+A local compare-and-set prevents a downloaded backup from replacing records edited during the download. A missing revision, invalid JSON, oversized backup or backup written by a newer app stops replacement. The maximum backup size is 20 MB. Uploads use a single multipart request, which Google documents for files of 5 MB or less; larger backups are outside that guidance and may be refused. Room record ordering and export timestamps are excluded from content-change detection.
 
 ## Conflicts and recovery
 
@@ -36,7 +42,7 @@ Imports use a durable recovery journal so interrupted database/settings replacem
 
 ## Check your existing Google Cloud setup
 
-1. Enable the Google Drive API in your Cloud project.
+1. Enable the Google Drive API in your Cloud project. If it is off, Stillday reports that the API is not enabled.
 2. Configure the OAuth consent screen and add your Google account as a test user if the project is in testing.
 3. Register an Android OAuth client with package **dev.stillday.app** and the **SHA-1 certificate fingerprint of the APK installed on the phone**.
 4. Register additional Android clients in that same project for any other signing keys you distribute. Using another project will not expose the first project's private app backups.
@@ -51,13 +57,15 @@ $env:JAVA_HOME='E:\Projects\lifestyleApp\.tools\jdk17\jdk-17.0.21+9'
 & "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat" verify --print-certs 'path\to\Stillday.apk'
 ```
 
+When Google refuses a request, Stillday shows the cause it reports: API not enabled, missing Drive permission (reconnect and allow access), full account storage, or a temporary rate limit (retried automatically).
+
 A Google authorization developer error commonly indicates a package/signature/client configuration mismatch. If no account picker is available, check that Google Play services and a Google account are available on the phone.
 
 ## Verification and limits
 
-Automated tests exercise offline recovery, concurrent edits, local and remote writes during synchronization, stale conflict choices, export timestamps, database ordering, conditional HTTP writes, pagination, authorization expiry, malformed or oversized backups and newer-app protection. Device checks exercise onboarding, a cancelled Android account-picker result, local restore compare-and-set, recovery journals and safety copies.
+Automated tests exercise offline recovery, concurrent edits, local and remote writes during synchronization, stale conflict choices, export timestamps, database ordering, refused stale uploads, pagination, authorization expiry, Google error reasons, connections saved by earlier versions, lost upload responses, app-update model changes, malformed or oversized backups and newer-app protection. Device checks exercise onboarding, a cancelled Android account-picker result, local restore compare-and-set, recovery journals and safety copies.
 
-A real Google-account consent/upload/download round trip requires your configured Cloud project and account on the test device. It is separate from the fake-server protocol tests and must not be inferred from them. No real Google account or Drive file was accessed during the automated fixture tests.
+A real Google-account consent/upload/download round trip requires your configured Cloud project and account on the test device. It is separate from the fake-server protocol tests and must not be inferred from them. The fake server follows the published Drive v3 description: it sends no ETag and ignores If-Match. No live-account round trip has been performed. No real Google account or Drive file was accessed during the automated fixture tests.
 
 <p>
   <img src="screenshots/drive-onboarding.png" alt="Restore or create a Google Drive backup during setup" width="240" />

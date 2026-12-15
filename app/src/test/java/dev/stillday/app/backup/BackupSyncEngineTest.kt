@@ -33,9 +33,9 @@ class BackupSyncEngineTest {
         var offline = false
         var metadataEnabled = false
         var reads = 0
-        override suspend fun unchanged(account: String, fileId: String, etag: String): Boolean {
+        override suspend fun unchanged(account: String, fileId: String, revision: String): Boolean {
             if (offline) throw IOException("Offline")
-            return metadataEnabled && etag == version.toString()
+            return metadataEnabled && revision == version.toString()
         }
         var duringWrite: (() -> Unit)? = null
         override suspend fun read(account: String, fileId: String): RemoteBackup {
@@ -43,9 +43,9 @@ class BackupSyncEngineTest {
             reads++
             return RemoteBackup(content, version.toString())
         }
-        override suspend fun write(account: String, fileId: String, expectedEtag: String, content: BackupContent): RemoteBackup {
+        override suspend fun write(account: String, fileId: String, expectedRevision: String, content: BackupContent): RemoteBackup {
             duringWrite?.invoke(); duringWrite = null
-            if (expectedEtag != version.toString()) throw DriveConflictException()
+            if (expectedRevision != version.toString()) throw DriveConflictException()
             this.content = content; version++; writes++
             return RemoteBackup(content, version.toString())
         }
@@ -70,27 +70,27 @@ class BackupSyncEngineTest {
     }
     @Test fun unchangedRemoteUsesMetadataWithoutDownloadingTheWholeBackup() = runBlocking {
         val remote = Remote(base).apply { metadataEnabled = true }
-        val links = links().apply { value = value!!.copy(remoteEtag = "1") }
+        val links = links().apply { value = value!!.copy(remoteRevision = "1") }
         assertEquals(BackupSyncPhase.SYNCED, BackupSyncEngine(Local(base), remote, links).sync().phase)
         assertEquals(0, remote.reads); assertEquals(0, remote.writes)
     }
     @Test fun localEditCanUploadAfterMetadataCheckWithoutDownloadingTheOldBackup() = runBlocking {
         val remote = Remote(base).apply { metadataEnabled = true }
-        val links = links().apply { value = value!!.copy(remoteEtag = "1") }
+        val links = links().apply { value = value!!.copy(remoteRevision = "1") }
         assertEquals(BackupSyncPhase.SYNCED, BackupSyncEngine(Local(edited), remote, links).sync().phase)
         assertEquals(0, remote.reads); assertEquals(1, remote.writes)
-        assertEquals("2", links.value!!.remoteEtag)
+        assertEquals("2", links.value!!.remoteRevision)
     }
     @Test fun editBetweenMetadataCheckAndUploadStillCannotOverwriteAnotherDevice() = runBlocking {
         val remote = Remote(base).apply { metadataEnabled = true }
         remote.duringWrite = { remote.content = elsewhere; remote.version++ }
-        val links = links().apply { value = value!!.copy(remoteEtag = "1") }
+        val links = links().apply { value = value!!.copy(remoteRevision = "1") }
         assertEquals(BackupSyncPhase.CONFLICT, BackupSyncEngine(Local(edited), remote, links).sync().phase)
         assertEquals(0, remote.writes); assertEquals(elsewhere.hash, remote.content.hash)
     }
     @Test fun cachedRevisionDoesNotReportSuccessWhenDriveIsOffline() = runBlocking {
         val remote = Remote(base).apply { metadataEnabled = true; offline = true }
-        val links = links().apply { value = value!!.copy(remoteEtag = "1") }
+        val links = links().apply { value = value!!.copy(remoteRevision = "1") }
         try { BackupSyncEngine(Local(edited), remote, links).sync(); fail("Offline metadata reported success") }
         catch (_: IOException) { }
         assertEquals(base.hash, links.value!!.baseHash); assertEquals(0L, links.value!!.lastSynced)
@@ -124,7 +124,7 @@ class BackupSyncEngineTest {
         assertEquals(elsewhere.hash, local.content.hash); assertEquals(0, remote.writes)
         assertTrue(local.preserved.any { it.hash == edited.hash })
     }
-    @Test fun choosingThisDeviceUsesConditionalWriteAndKeepsDriveSafetyCopy() = runBlocking {
+    @Test fun choosingThisDeviceChecksTheRevisionAndKeepsDriveSafetyCopy() = runBlocking {
         val local = Local(edited); val remote = Remote(elsewhere); val engine = BackupSyncEngine(local, remote, links())
         assertEquals(BackupSyncPhase.SYNCED, engine.resolve(engine.sync().conflict!!, false).phase)
         assertEquals(edited.hash, remote.content.hash); assertEquals(1, remote.writes)

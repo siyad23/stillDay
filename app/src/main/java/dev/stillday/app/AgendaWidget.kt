@@ -12,6 +12,7 @@ import android.os.Build
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,11 +66,15 @@ class AgendaWidgetReceiver : AppWidgetProvider() {
             try {
                 appWidgetIds.forEach { id ->
                     try { AgendaWidget().update(context, id) }
+                    catch (error: CancellationException) { throw error }
                     catch (error: Exception) {
-                        Log.e("StilldayWidgets", "Could not update agenda widget " + id, error)
+                        Log.e("StilldayWidgets", "Could not update agenda widget: ${error.javaClass.simpleName}")
                         manager.updateAppWidget(id, WidgetViews.unavailable(context, id))
                     }
                 }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Log.e("StilldayWidgets", "Could not show the agenda fallback: ${error.javaClass.simpleName}")
             } finally { pending?.finish() }
         }
     }
@@ -114,5 +119,6 @@ object AgendaWidgets {
 class AgendaWidgetWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = try {
         AgendaWidget().updateAll(applicationContext); Result.success()
-    } catch (_: Exception) { Result.retry() }
+    } catch (error: CancellationException) { throw error }
+    catch (_: Exception) { Result.retry() }
 }

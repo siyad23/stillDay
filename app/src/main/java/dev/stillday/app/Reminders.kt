@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -76,6 +77,17 @@ object Reminders {
         Unit
     } }
 
+    /** Reschedules reminders and the wake alarm after a failed broadcast. WorkManager backs off until loading works. */
+    internal fun retryRefresh(context: Context) {
+        try {
+            WorkManager.getInstance(context).enqueueUniqueWork("reminder_retry", ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<ReminderWorker>().build())
+        } catch (error: Exception) { logFailure("Could not queue a reminder retry", error) }
+    }
+
+    /** Only the error type is logged; messages from decoding failures can quote saved records. */
+    internal fun logFailure(message: String, error: Exception) { Log.e("StilldayReminders", "$message: ${error.javaClass.simpleName}") }
+
     suspend fun deliver(context: Context, intent: Intent, repository: PlannerRepository) {
         val state = repository.state.value
         val preferences = state.preferences
@@ -120,6 +132,11 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try { val repository = (context.applicationContext as StilldayApplication).repository; repository.initialize(); Reminders.deliver(context, intent, repository) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Reminders.logFailure("Could not deliver a reminder", error)
+                Reminders.retryRefresh(context)
+            }
             finally { pending.finish() }
         }
     }
@@ -134,6 +151,11 @@ class BootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try { val repository = (context.applicationContext as StilldayApplication).repository; repository.initialize(); Reminders.refresh(context, repository) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Reminders.logFailure("Could not restore reminders", error)
+                Reminders.retryRefresh(context)
+            }
             finally { pending.finish() }
         }
     }
@@ -143,5 +165,6 @@ class ReminderWorker(context: Context, parameters: WorkerParameters) : Coroutine
     override suspend fun doWork(): Result = try {
         val repository = (applicationContext as StilldayApplication).repository
         repository.initialize(); Reminders.refresh(applicationContext, repository); Result.success()
-    } catch (_: Exception) { Result.retry() }
+    } catch (error: CancellationException) { throw error }
+    catch (_: Exception) { Result.retry() }
 }

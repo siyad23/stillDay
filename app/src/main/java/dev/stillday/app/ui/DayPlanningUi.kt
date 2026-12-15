@@ -89,7 +89,8 @@ fun blockTime(block: DayBlock): String = "${timeLabel(block.start.toString())}鈥
         else Prayer.entries.forEach { prayer -> Text("${prayer.label} 路 ${p.prayerTimes.getValue(prayer.name)}", style = MaterialTheme.typography.bodyMedium) }
         (p.jummahTime ?: p.prayerTimes[Prayer.DHUHR.name])?.let { Text("Jummah 路 $it 路 Friday only; replaces Dhuhr", style = MaterialTheme.typography.bodyMedium) }
         Text("5 minutes before prayer to reach the mosque 路 ends 20 minutes after", style = MaterialTheme.typography.bodySmall)
-        val schedule = DayPlanner.build(vm.repository.today(), state.data, p)
+        val today = vm.repository.today()
+        val schedule = remember(today, state.data, p) { DayPlanner.build(today, state.data, p) }
         Text("Wake ${timeLabel(schedule.wake.toString())} 路 bedtime ${timeLabel(schedule.bedtime.toString())}", style = MaterialTheme.typography.titleMedium)
         Text("Times are manual; update them as your local prayer timetable changes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

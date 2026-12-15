@@ -164,6 +164,69 @@ class PlannerTest {
         }
         assertEquals("Every topic should eventually get a session", 180, seen.size)
     }
+    private fun entry(topicId: String, daysAgo: Int, completed: Boolean = false, skipped: Boolean = false) = day.minusDays(daysAgo.toLong()).toString().let {
+        StudyPlanEntry("$it:$topicId", topicId, it, StudyKind.REVIEW, 10, completed, skipped)
+    }
+    @Test fun pruningKeepsTodayAndFutureRows() {
+        val rows = listOf(entry("missing", 0), entry("t", 0, completed = true), entry("t", -1), entry("t", -40, skipped = true))
+        assertEquals(rows, StudyPlanner.pruneHistory(rows, listOf(topic("t").copy(lastStudied = day.toString())), day))
+    }
+    @Test fun pruningDropsPastRowsThatNoLongerCount() {
+        val studied = topic("t", true).copy(lastStudied = day.minusDays(3).toString())
+        val rows = listOf(entry("t", 4), entry("t", 3), entry("t", 2), entry("missing", 1))
+        assertEquals(listOf(entry("t", 2)), StudyPlanner.pruneHistory(rows, listOf(studied), day))
+    }
+    @Test fun pruningKeepsTheLatestSixtyDeferralDatesPerTopic() {
+        val rows = (75 downTo 1).flatMap { listOf(entry("a", it), entry("b", it)) }
+        val kept = StudyPlanner.pruneHistory(rows, listOf(topic("a"), topic("b")), day)
+        assertEquals((60 downTo 1).flatMap { listOf(entry("a", it), entry("b", it)) }, kept)
+    }
+    @Test fun pruningKeepsFinishedRowsForThirtyDays() {
+        val rows = listOf(31, 30, 1).flatMap { listOf(entry("a", it, completed = true), entry("b", it, skipped = true)) }
+        assertEquals(rows.drop(2), StudyPlanner.pruneHistory(rows, listOf(topic("a"), topic("b")), day))
+    }
+    @Test fun pruningIsIdempotentAndPreservesThePlanBelowTheCap() {
+        val random = Random(7)
+        val topics = (1..40).map { topic("t$it", it % 2 == 0).copy(position = it,
+            lastStudied = if (it % 4 == 0) day.minusDays(random.nextLong(1, 20)).toString() else null) }
+        val rows = topics.flatMap { t -> (1..60).shuffled(random).take(random.nextInt(0, 14)).map { entry(t.id, it) } +
+            (61..70).map { entry(t.id, it, completed = it % 2 == 0, skipped = it % 2 == 1) } } + entry("t1", 0, skipped = true)
+        val before = data(topics).copy(plans = rows)
+        val pruned = StudyPlanner.pruneHistory(rows, topics, day)
+        assertTrue(pruned.size < rows.size)
+        assertEquals(pruned, StudyPlanner.pruneHistory(pruned, topics, day))
+        assertEquals(StudyPlanner.buildDailyPlan(day, before, preferences), StudyPlanner.buildDailyPlan(day, before.copy(plans = pruned), preferences))
+    }
+    @Test fun repeatedDeferralStillWinsAfterPruningALongWait() {
+        val topics = (1..20).map { topic("t$it", true).copy(position = it) }
+        val plans = StudyPlanner.pruneHistory((1..90).map { entry("t20", it) }, topics, day)
+        val p = StudyPlanner.buildDailyPlan(day, data(topics).copy(plans = plans), preferences.copy(normalMinutes = 10))
+        assertEquals("t20", p.items.single().topic.id)
+    }
+    @Test fun yearOfDailyPlansKeepsHistoryBounded() {
+        val random = Random(42)
+        var s = data((1..180).map { topic("topic-$it", it % 2 == 0, random.nextInt(1, 6)).copy(position = it) })
+        val start = LocalDate.parse(semester.start)
+        var largest = 0
+        repeat(365) { offset ->
+            val date = start.plusDays(offset.toLong())
+            val plan = StudyPlanner.buildDailyPlan(date, s, preferences)
+            val added = (plan.items.map { it.topic.id } + plan.deferredTopicIds).map { StudyPlanEntry("$date:$it", it, date.toString(), StudyKind.REVIEW, 10) }
+            s = s.copy(plans = StudyPlanner.pruneHistory(s.plans + added, s.topics, date))
+            val unfinished = s.plans.filter { !it.completed && !it.skipped }.groupBy { it.topicId }
+            assertTrue(unfinished.values.all { it.size <= 61 })
+            assertTrue(s.plans.filter { it.completed }.all { !it.date.date().isBefore(date.minusDays(30)) })
+            largest = maxOf(largest, s.plans.size)
+            plan.items.forEach { item ->
+                val (t, event) = StudyPlanner.recordReview(s.topics.first { it.id == item.topic.id }, date,
+                    if (random.nextInt(10) == 0) Rating.AGAIN else Rating.GOOD, item.minutes, item.kind)
+                s = s.copy(topics = s.topics.map { if (it.id == t.id) t else it }, reviews = s.reviews + event,
+                    plans = s.plans.map { if (it.date == date.toString() && it.topicId == t.id) it.copy(completed = true) else it })
+            }
+        }
+        // 60 past dates plus today per topic, and 30 days of at most twelve 10-minute sessions.
+        assertTrue("Kept $largest rows", largest <= 180 * 61 + 30 * 12)
+    }
     @Test fun homeWithoutReturnInfersMondayAndExplicitReturnWins() {
         val trip = TravelLeg("t", destination = Place.HOME, departure = "2026-01-30T17:00", arrival = "2026-01-30T20:00")
         val s = data(emptyList()).copy(travel = listOf(trip))

@@ -13,7 +13,7 @@ import dev.stillday.domain.*
     val date = runCatching { key.substringBefore('|').date() }.getOrNull()
     val id = key.substringAfter('|', "")
     val data = state.data
-    val schedule = date?.let { DayPlanner.build(it, data, state.preferences) }
+    val schedule = remember(date, data, state.preferences) { date?.let { DayPlanner.build(it, data, state.preferences) } }
     val block = schedule?.blocks?.find { it.id == id && it.flexible }
     val assignment = data.workSlots.find { it.id == id }
     var edit by rememberSaveable(key) { mutableStateOf(false) }

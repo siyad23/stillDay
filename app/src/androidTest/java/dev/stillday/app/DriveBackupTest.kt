@@ -71,6 +71,9 @@ class DriveBackupTest {
             val link = DriveLink("account@example.com", "file", "My backup", BackupContent.parse(repository.export()).hash, 123)
             links.save(link)
             assertEquals(link, SharedDriveLinks(context, name).read())
+            context.getSharedPreferences(name, 0).edit().putString("link",
+                """{"account":"account@example.com","fileId":"file","name":"My backup","baseHash":"${link.baseHash}","lastSynced":123,"remoteEtag":null}""").commit()
+            assertEquals(link, links.read())
             val exported = repository.export()
             assertFalse(exported.contains("account@example.com")); assertFalse(exported.contains("accessToken"))
             repository.import(backup("Restored"))
@@ -86,6 +89,61 @@ class DriveBackupTest {
         assertTrue(copies.any { it.hash == local.hash }); assertTrue(copies.any { it.hash == remote.hash })
         repository.import(copies.first { it.hash == local.hash }.text)
         assertEquals("Local safety copy", repository.state.value.data.semesters.single().title)
+    }
+    private class FixtureApi(var remote: RemoteBackup) : DriveApi(object : DriveTokens {
+        override suspend fun token(account: String): String = error("No Google account is accessed in this fixture")
+        override suspend fun invalidate(token: String) = Unit
+    }) {
+        var check: suspend () -> Unit = {}
+        override suspend fun unchanged(account: String, fileId: String, revision: String): Boolean { check(); return revision == remote.revision }
+        override suspend fun read(account: String, fileId: String): RemoteBackup { check(); return remote }
+    }
+    private fun withManager(api: FixtureApi, baseHash: String, revision: String?, test: suspend (DriveBackupManager) -> Unit) = runBlocking {
+        val links = object : DriveLinkStore {
+            @Volatile var current: DriveLink? = DriveLink("fixture@example.com", "fixture", "Fixture backup", baseHash, 1, revision)
+            override fun read() = current
+            override fun save(link: DriveLink?) { current = link }
+        }
+        val owner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try { withTimeout(15_000) { test(DriveBackupManager(context, repository, api, links, owner)) } }
+        finally {
+            owner.cancel()
+            androidx.work.WorkManager.getInstance(context).cancelUniqueWork(DriveBackupManager.WORK)
+            androidx.work.WorkManager.getInstance(context).cancelUniqueWork(DriveBackupManager.PERIODIC)
+        }
+    }
+    @Test fun workerRetriesWhenTheForegroundSyncItWaitedForFails() {
+        val here = runBlocking { BackupContent.parse(repository.export()) }
+        val api = FixtureApi(RemoteBackup(here, "revision1"))
+        withManager(api, here.hash, "revision1") { manager ->
+            val started = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+            val attempts = java.util.concurrent.atomic.AtomicInteger()
+            api.check = { attempts.incrementAndGet(); started.complete(Unit); release.await(); throw java.io.IOException("Offline") }
+            coroutineScope {
+                val foreground = async(Dispatchers.IO) { manager.syncNow() }
+                started.await()
+                assertTrue(manager.syncNow())
+                val worker = async(Dispatchers.IO) { manager.syncNow(wait = true) }
+                release.complete(Unit)
+                assertFalse(foreground.await()); assertFalse(worker.await())
+            }
+            assertEquals(2, attempts.get())
+        }
+    }
+    @Test fun refusedAccessWhileResolvingOffersReconnectAndKeepsTheConflict() {
+        val api = FixtureApi(RemoteBackup(BackupContent.parse(backup("Elsewhere")), "revision2"))
+        withManager(api, "earlier", null) { manager ->
+            manager.syncNow()
+            assertEquals(BackupSyncPhase.CONFLICT, manager.state.value.phase)
+            api.check = { throw DriveAuthException() }
+            try { manager.resolve(false); fail("Refused access was ignored") } catch (_: DriveAuthException) { }
+            assertEquals(BackupSyncPhase.AUTH_REQUIRED, manager.state.value.phase)
+            assertNotNull(manager.state.value.conflict)
+            api.check = {}
+            manager.syncNow(wait = true)
+            assertEquals(BackupSyncPhase.CONFLICT, manager.state.value.phase)
+            assertNotNull(manager.state.value.conflict)
+        }
     }
     @Test fun confirmedRestoreFinishesLinkingEvenWhenItsOnboardingUiIsDisposed() = runBlocking {
         repository.preferences { it.copy(onboardingComplete = false) }
@@ -106,7 +164,7 @@ class DriveBackupTest {
         val manager = DriveBackupManager(context, repository, api, links, owner)
         val localHash = BackupContent.parse(repository.export()).hash
         val ui = launch(start = CoroutineStart.LAZY) {
-            manager.restore("fixture@example.com", DriveFile("fixture", "Fixture backup"), remote.etag, localHash)
+            manager.restore("fixture@example.com", DriveFile("fixture", "Fixture backup"), remote.revision, localHash)
         }
         val disposal = launch(Dispatchers.Unconfined) {
             repository.state.first { it.preferences.onboardingComplete }

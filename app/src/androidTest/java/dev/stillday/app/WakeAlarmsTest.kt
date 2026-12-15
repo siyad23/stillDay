@@ -58,6 +58,28 @@ class WakeAlarmsTest {
             context.repository.preferences { previous }
         }
     }
+    @Test fun failedLoadRetriesOnlyTheRegisteredAlarmAndStopsWhenDisabled() = runBlocking<Unit> {
+        val context = ApplicationProvider.getApplicationContext<StilldayApplication>()
+        assumeTrue(WakeAlarms.allowed(context) && WakeAlarms.notificationsAllowed(context))
+        val registry = context.getSharedPreferences("wake_alarm", Context.MODE_PRIVATE)
+        try {
+            WakeAlarms.refresh(context, p)
+            val at = WakeAlarms.nextScheduled(context)
+            assertFalse(WakeAlarms.retry(context, "daily", at + 1, 0))
+            assertFalse(WakeAlarms.retry(context, "daily", at, WakeAlarms.MAX_RETRIES))
+            assertEquals(at, WakeAlarms.nextScheduled(context))
+            assertTrue(WakeAlarms.retry(context, "daily", at, 0))
+            assertFalse("The original trigger is now stale", WakeAlarms.consume(context, "daily", at))
+            val retryAt = registry.getLong("snooze", 0)
+            assertTrue(retryAt > System.currentTimeMillis())
+            WakeAlarms.refresh(context, p)
+            assertEquals("Scheduling the next day keeps the pending retry", retryAt, registry.getLong("snooze", 0))
+            assertTrue(WakeAlarms.nextScheduled(context) > 0)
+            WakeAlarms.refresh(context, p.copy(wakeAlarmEnabled = false))
+            assertFalse(registry.contains("snooze"))
+            assertFalse(WakeAlarms.retry(context, "snooze", retryAt, 1))
+        } finally { WakeAlarms.refresh(context, context.repository.state.value.preferences) }
+    }
     @Test fun actualExactAlarmStartsRingingServiceAtHighVolumeAndDismissStopsIt() = runBlocking<Unit> {
         val context = ApplicationProvider.getApplicationContext<StilldayApplication>()
         assumeTrue(WakeAlarms.allowed(context) && WakeAlarms.notificationsAllowed(context))

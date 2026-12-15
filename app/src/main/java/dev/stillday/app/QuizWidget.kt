@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.stillday.app.ui.AssessmentEditor
 import dev.stillday.app.ui.StilldayTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class QuizWidget {
@@ -29,11 +30,15 @@ class QuizWidgetReceiver : android.appwidget.AppWidgetProvider() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
             try { ids.forEach { id ->
                 try { QuizWidget().update(context, id) }
+                catch (error: CancellationException) { throw error }
                 catch (error: Exception) {
-                    android.util.Log.e("StilldayWidgets", "Could not refresh quiz shortcut", error)
+                    android.util.Log.e("StilldayWidgets", "Could not refresh quiz shortcut: ${error.javaClass.simpleName}")
                     manager.updateAppWidget(id, WidgetViews.quiz(context, id))
                 }
-            } } finally { pending?.finish() }
+            } } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                android.util.Log.e("StilldayWidgets", "Could not show the quiz fallback: ${error.javaClass.simpleName}")
+            } finally { pending?.finish() }
         }
     }
     override fun onAppWidgetOptionsChanged(context: Context, manager: android.appwidget.AppWidgetManager, id: Int, options: Bundle) {

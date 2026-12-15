@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.stillday.domain.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,33 +57,40 @@ class PlannerRepository(private val context: Context, private val database: Plan
     fun today(): LocalDate = LocalDate.now(clock.withZone(ZoneId.of(mutable.value.preferences.timezone)))
     fun now(): LocalDateTime = LocalDateTime.now(clock.withZone(ZoneId.of(mutable.value.preferences.timezone)))
 
-    suspend fun initialize() = mutex.withLock {
-        if (!mutable.value.ready) {
-            recoverPendingImport()
-            val stored = context.settingsStore.data.first()[prefKey]
-            val data = database.planner().load()
-            mutable.value = AppState(data, initialPreferences(stored, data), true)
-        }
+    suspend fun initialize() = mutex.withLock { if (!mutable.value.ready) loadStored() }
+
+    /** Call with the mutex held. Afterwards the in-memory records match the database. */
+    private suspend fun loadStored() {
+        recoverPendingImport()
+        if (mutable.value.ready) return
+        val stored = context.settingsStore.data.first()[prefKey]
+        val data = database.planner().load()
+        mutable.value = AppState(data, initialPreferences(stored, data), true)
     }
 
     suspend fun change(transform: (Snapshot) -> Snapshot) = mutex.withLock {
-        recoverPendingImport()
+        loadStored()
         withContext(Dispatchers.IO) {
-            val next = transform(mutable.value.data)
-            if (next == mutable.value.data) return@withContext
-            val previous = mutable.value.data.assessments.associateBy { it.id }
+            val current = mutable.value.data
+            val next = transform(current)
+            if (next == current) return@withContext
+            val previous = current.assessments.associateBy { it.id }
             next.assessments.filter { assessment ->
                 previous[assessment.id]?.copy(obtainedMarks = assessment.obtainedMarks, maximumMarks = assessment.maximumMarks) != assessment
             }.forEach { ExamPlanning.validateAssessment(it, next) }
             Validation.snapshot(next)
-            database.planner().replace(next)
-            mutable.value = mutable.value.copy(data = next)
+            // A failed transaction rolls back. Cancellation must not separate a commit from the in-memory
+            // records, because the next update compares against them.
+            withContext(NonCancellable) {
+                database.planner().update(current, next)
+                mutable.value = mutable.value.copy(data = next)
+            }
             dev.stillday.app.AgendaWidgets.refresh(context)
         }
     }
 
     suspend fun preferences(transform: (Preferences) -> Preferences) = mutex.withLock {
-        recoverPendingImport()
+        loadStored()
         val prefs = transform(mutable.value.preferences)
         if (prefs == mutable.value.preferences) return@withLock
         Validation.preferences(prefs)
@@ -111,7 +119,8 @@ class PlannerRepository(private val context: Context, private val database: Plan
             val key = "${plan.date}:$id"
             old[key] ?: StudyPlanEntry(key, id, plan.date.toString(), StudyKind.REVIEW, 1)
         }
-        s.copy(plans = (s.plans + selected + deferred).associateBy { it.id }.values.toList())
+        // Rows for the plan's own date are always kept, so remembering the same plan again changes nothing.
+        s.copy(plans = StudyPlanner.pruneHistory((s.plans + selected + deferred).associateBy { it.id }.values.toList(), s.topics, plan.date))
     }
 
     suspend fun review(item: StudyItem, rating: Rating, minutes: Int = item.minutes) = change { s ->

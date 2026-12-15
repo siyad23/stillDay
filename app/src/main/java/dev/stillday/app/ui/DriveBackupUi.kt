@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
 import dev.stillday.app.PlannerViewModel
 import dev.stillday.app.backup.*
 import dev.stillday.domain.DisplayDates
@@ -58,6 +59,7 @@ private data class DriveRestorePreview(val file: DriveFile, val remote: RemoteBa
         scope.launch {
             try { task() }
             catch (error: CancellationException) { throw error }
+            catch (error: ApiException) { message = driveConsentMessage(error) }
             catch (error: Exception) { message = error.message?.take(400) ?: "Could not connect to Drive. Check your connection and Google Cloud Android OAuth setup." }
             finally { busy = false }
         }
@@ -65,7 +67,7 @@ private data class DriveRestorePreview(val file: DriveFile, val remote: RemoteBa
     suspend fun authorized() {
         when (mode) {
             "NEW" -> newName = "Stillday backup.json"
-            "RECONNECT" -> manager.syncNow()
+            "RECONNECT" -> manager.syncNow(wait = true)
             else -> files = manager.list(account)
         }
     }
@@ -77,7 +79,13 @@ private data class DriveRestorePreview(val file: DriveFile, val remote: RemoteBa
                 require(!grant.accessToken.isNullOrBlank()) { "Google Drive access was not granted." }
                 authorized()
             }
-        } else message = "Drive connection cancelled. Your local data is unchanged."
+        } else {
+            // Google also closes its screen without success on setup and service errors. Do not call those cancellations.
+            val failure = result.data?.let { data ->
+                runCatching { Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data) }.exceptionOrNull() as? ApiException
+            }
+            message = driveConsentMessage(failure)
+        }
     }
     fun authorize() = run {
         val result = Identity.getAuthorizationClient(context).authorize(driveAuthorizationRequest(account)).awaitDrive()
@@ -170,20 +178,25 @@ private data class DriveRestorePreview(val file: DriveFile, val remote: RemoteBa
     preview?.let { selected -> AlertDialog(onDismissRequest = { if (!busy) preview = null }, title = { Text("Restore this Drive backup?") },
         text = { Text("${selected.file.name}\n${backupSummary(selected.remote.content)}\n\nCurrent local data will be replaced. A safety copy is saved on this device. This Drive file will then stay in sync with your changes.") },
         confirmButton = { TextButton(onClick = { run {
-            manager.restore(account, selected.file, selected.remote.etag, selected.localHash); preview = null
+            manager.restore(account, selected.file, selected.remote.revision, selected.localHash); preview = null
         } }, enabled = !busy) { Text("Restore and sync") } },
         dismissButton = { TextButton(onClick = { preview = null }, enabled = !busy) { Text("Cancel") } }) }
     if (disconnect) AlertDialog(onDismissRequest = { disconnect = false }, title = { Text("Disconnect automatic backup?") },
         text = { Text("Local data and the Drive file stay intact. Any unsynced changes remain only on this device until you reconnect.") },
         confirmButton = { TextButton(onClick = { run { manager.disconnect(); disconnect = false } }, enabled = !busy) { Text("Disconnect") } },
         dismissButton = { TextButton(onClick = { disconnect = false }) { Text("Cancel") } })
+    // Close the choice when access was refused so Reconnect is reachable. Syncing afterwards offers the choice again.
+    suspend fun resolve(useDrive: Boolean) {
+        try { manager.resolve(useDrive) } catch (error: DriveAuthException) { conflict = false; throw error }
+        conflict = false
+    }
     if (conflict) state.conflict?.let { copies -> EditorDialog("Choose which copy to keep", { conflict = false }, {
-        run { manager.resolve(true); conflict = false }
+        run { resolve(true) }
     }, "Use Drive copy") {
         Text("This device: ${backupSummary(copies.local)}")
         Text("Google Drive: ${backupSummary(copies.remote.content)}")
         Text("Use Drive replaces local data. Keep this device replaces the Drive backup. Both versions are preserved as safety copies on this device.")
-        OutlinedButton(onClick = { run { manager.resolve(false); conflict = false } }, enabled = !busy) { Text("Keep this device") }
+        OutlinedButton(onClick = { run { resolve(false) } }, enabled = !busy) { Text("Keep this device") }
     } }
     safetyFiles?.let { choices -> EditorDialog("Export a safety copy", { safetyFiles = null }, { safetyFiles = null }, "Done") {
         choices.forEach { file -> val content = runCatching { BackupContent.parse(file.readText(Charsets.UTF_8)) }.getOrNull()

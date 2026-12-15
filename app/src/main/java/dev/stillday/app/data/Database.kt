@@ -97,6 +97,35 @@ abstract class PlannerDao {
         milestones(s.milestones); todos(s.todos); experiments(s.experiments); meals(s.meals); mealOverrides(s.mealOverrides)
         travel(s.travel); routines(s.routines); routineOccurrences(s.routineOccurrences); reviews(s.reviews); plans(s.plans); workSlots(s.workSlots)
     }
+
+    /**
+     * Rewrites only the tables that differ. [previous] must match the stored records; use [replace] when that is unknown.
+     * Each changed table is cleared first because a row-by-row upsert can break unique indices when rows swap values.
+     */
+    @Transaction open suspend fun update(previous: Snapshot, next: Snapshot) {
+        if (previous.semesters != next.semesters) { clearSemesters(); semesters(next.semesters) }
+        if (previous.courses != next.courses) { clearCourses(); courses(next.courses) }
+        if (previous.rules != next.rules) { clearRules(); rules(next.rules) }
+        if (previous.occurrences != next.occurrences) { clearOccurrences(); occurrences(next.occurrences) }
+        if (previous.chapters != next.chapters) { clearChapters(); chapters(next.chapters) }
+        if (previous.topics != next.topics) { clearTopics(); topics(next.topics) }
+        if (previous.periods != next.periods) { clearPeriods(); periods(next.periods) }
+        if (previous.assessments != next.assessments) { clearAssessments(); assessments(next.assessments) }
+        if (previous.coverage != next.coverage) { clearCoverage(); coverage(next.coverage) }
+        if (previous.assignments != next.assignments) { clearAssignments(); assignments(next.assignments) }
+        if (previous.projects != next.projects) { clearProjects(); projects(next.projects) }
+        if (previous.milestones != next.milestones) { clearMilestones(); milestones(next.milestones) }
+        if (previous.todos != next.todos) { clearTodos(); todos(next.todos) }
+        if (previous.experiments != next.experiments) { clearExperiments(); experiments(next.experiments) }
+        if (previous.meals != next.meals) { clearMeals(); meals(next.meals) }
+        if (previous.mealOverrides != next.mealOverrides) { clearMealOverrides(); mealOverrides(next.mealOverrides) }
+        if (previous.travel != next.travel) { clearTravel(); travel(next.travel) }
+        if (previous.routines != next.routines) { clearRoutines(); routines(next.routines) }
+        if (previous.routineOccurrences != next.routineOccurrences) { clearRoutineOccurrences(); routineOccurrences(next.routineOccurrences) }
+        if (previous.reviews != next.reviews) { clearReviews(); reviews(next.reviews) }
+        if (previous.plans != next.plans) { clearPlans(); plans(next.plans) }
+        if (previous.workSlots != next.workSlots) { clearWorkSlots(); workSlots(next.workSlots) }
+    }
 }
 
 @Database(entities = [Semester::class, Course::class, ScheduleRule::class, Occurrence::class, Chapter::class, Topic::class,

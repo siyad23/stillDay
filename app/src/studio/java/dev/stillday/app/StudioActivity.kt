@@ -7,7 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.stillday.app.data.DemoData
-import dev.stillday.app.ui.PlannerApp
+import dev.stillday.app.ui.AndroidPlannerApp
 import dev.stillday.app.ui.StudioDay
 import dev.stillday.app.ui.StudioLanding
 import dev.stillday.app.ui.StudioGlassNavigation
@@ -29,7 +29,7 @@ class StudioActivity : ComponentActivity() {
                 repo.preferences { prefs }
             }
             setContent {
-                PlannerApp(viewModel(), studioDay = { vm, state, agenda, open, navigate ->
+                AndroidPlannerApp(viewModel(), studioDay = { vm, state, agenda, open, navigate ->
                     if (agenda) StudioDay(vm, state, open, navigate)
                     else StudioLanding(vm, state, open, navigate)
                 }, studioNavigation = { tab, select, navigate, quiz, content ->

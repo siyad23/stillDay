@@ -43,7 +43,7 @@ jobs:
       - name: Run unit tests, Android lint and build
         run: |
           python -m unittest discover -s scripts -p 'test_*.py'
-          bash ./gradlew :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --console=plain
+          bash ./gradlew :domain:test :core:desktopTest :ui:desktopTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --console=plain
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -61,6 +61,10 @@ jobs:
           path: |
             domain/build/reports/tests/test/
             domain/build/test-results/test/
+            core/build/reports/tests/desktopTest/
+            core/build/test-results/desktopTest/
+            ui/build/reports/tests/desktopTest/
+            ui/build/test-results/desktopTest/
             app/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
             app/build/reports/lint-results-debug.*

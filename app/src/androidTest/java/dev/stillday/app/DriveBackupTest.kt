@@ -93,7 +93,7 @@ class DriveBackupTest {
     private class FixtureApi(var remote: RemoteBackup) : DriveApi(object : DriveTokens {
         override suspend fun token(account: String): String = error("No Google account is accessed in this fixture")
         override suspend fun invalidate(token: String) = Unit
-    }) {
+    }, BuildConfig.VERSION_CODE) {
         var check: suspend () -> Unit = {}
         override suspend fun unchanged(account: String, fileId: String, revision: String): Boolean { check(); return revision == remote.revision }
         override suspend fun read(account: String, fileId: String): RemoteBackup { check(); return remote }
@@ -152,7 +152,7 @@ class DriveBackupTest {
             override suspend fun token(account: String): String = error("No Google account is accessed in this fixture")
             override suspend fun invalidate(token: String) = Unit
         }
-        val api = object : DriveApi(tokens) {
+        val api = object : DriveApi(tokens, BuildConfig.VERSION_CODE) {
             override suspend fun read(account: String, fileId: String) = remote
         }
         val links = object : DriveLinkStore {

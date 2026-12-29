@@ -90,7 +90,7 @@ For reproducible real-APK device tests, start a Pixel 7 emulator, set `JAVA_HOME
 
 ```powershell
 python scripts/prepare-update-tests.py
-.\gradlew.bat :domain:test :app:testDebugUnitTest :app:lintDebug :app:connectedDebugAndroidTest
+.\gradlew.bat :domain:test :core:desktopTest :ui:desktopTest :app:testDebugUnitTest :app:lintDebug :app:connectedDebugAndroidTest
 ```
 
 The fixture script temporarily builds a higher version through a Gradle property, restores the normal build, and generates a disposable test-only key under ignored `.tools/`. Generated APK fixtures are ignored build output. Real-APK tests report skipped when fixtures are absent. The permission-explanation UI test needs a fresh install with install-from-this-source permission still disabled; it skips when permission is already granted, because revoking it during instrumentation makes Android kill the running target. Native installation tests are explicitly opt-in because accepting the native installer replaces the running test target. See [TEST_REPORT.md](TEST_REPORT.md) for completed checks and device limits.

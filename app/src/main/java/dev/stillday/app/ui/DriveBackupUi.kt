@@ -12,8 +12,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
@@ -27,11 +25,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
-
-@Composable fun DriveBackupLifecycle(vm: PlannerViewModel) {
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    LaunchedEffect(lifecycle) { if (lifecycle == Lifecycle.State.RESUMED) vm.driveBackup.onForeground() }
-}
 
 private data class DriveRestorePreview(val file: DriveFile, val remote: RemoteBackup, val localHash: String)
 
@@ -209,20 +202,4 @@ private data class DriveRestorePreview(val file: DriveFile, val remote: RemoteBa
 
 private fun backupSummary(content: BackupContent): String = with(content.backup.data) {
     "${semesters.size} semesters, ${courses.size} courses, ${topics.size} topics, ${reviews.size} study records"
-}
-
-@Composable fun DriveBackupNotice(vm: PlannerViewModel, openSettings: () -> Unit) {
-    val state by vm.driveBackup.state.collectAsStateWithLifecycle()
-    if (state.link != null && state.phase in listOf(BackupSyncPhase.CONFLICT, BackupSyncPhase.AUTH_REQUIRED, BackupSyncPhase.PENDING, BackupSyncPhase.ERROR)) {
-        QuietCard {
-            Text(when (state.phase) {
-                BackupSyncPhase.CONFLICT -> "Backup needs your choice"
-                BackupSyncPhase.AUTH_REQUIRED -> "Reconnect your backup"
-                BackupSyncPhase.ERROR -> "Backup needs attention"
-                else -> "Backup waiting to sync"
-            }, style = MaterialTheme.typography.titleSmall)
-            Text("Your changes are saved on this device.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = openSettings) { Text("Backup settings") }
-        }
-    }
 }

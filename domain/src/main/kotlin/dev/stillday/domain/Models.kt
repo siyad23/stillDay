@@ -202,7 +202,9 @@ data class Snapshot(
     val examWindows: Map<String, ExamWindow> by lazy { ExamPlanning.windows(this) }
 }
 
-@Serializable data class Backup(val version: Int = 1, val exportedAt: String, val preferences: Preferences, val data: Snapshot)
+/** [editedAt] is when the exporting device last changed its records (epoch ms); merges use it to pick the later edit. */
+@Serializable data class Backup(val version: Int = 1, val exportedAt: String, val preferences: Preferences, val data: Snapshot,
+    val editedAt: Long? = null)
 
 data class FocusState(val active: Boolean, val periods: List<ExamPeriod>)
 data class LocationState(val place: Place?, val name: String, val inferred: Boolean = false, val inferredArrival: String? = null)

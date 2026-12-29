@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "Stillday"
-include(":domain", ":app")
+include(":domain", ":core", ":ui", ":app", ":desktop")

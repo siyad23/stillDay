@@ -19,14 +19,14 @@ Command-line builds require `JAVA_HOME` pointing to JDK 17 and `ANDROID_HOME` po
 Windows:
 
 ```powershell
-.\gradlew.bat :domain:test :app:lintDebug :app:assembleDebug
+.\gradlew.bat :domain:test :core:desktopTest :ui:desktopTest :app:lintDebug :app:assembleDebug
 ```
 
 Linux/macOS:
 
 ```sh
 chmod +x gradlew
-./gradlew :domain:test :app:lintDebug :app:assembleDebug
+./gradlew :domain:test :core:desktopTest :ui:desktopTest :app:lintDebug :app:assembleDebug
 ```
 
 Optional Windows helpers can download a project-local JDK and create the Pixel 7 emulator profile:
@@ -102,7 +102,9 @@ Ordinary reminders use Android inexact idle-aware alarms with periodic WorkManag
 ## Architecture and tests
 
 - `domain`: serializable entities, recurrence, location/meal resolution, validation, focus calculation, and deterministic study planning. JVM tests include a 150-day, 180-topic simulation with mixed difficulty and missed weeks.
-- `app`: Compose screens, Room database, DataStore settings, repository/ViewModel state, native Android home-screen widgets, Android reminders, and instrumented UI/persistence tests.
+- `core` (Kotlin Multiplatform: Android and desktop JVM): the planner repository and `PlannerController` screen state, backup format, and Google Drive sync engine and API client. Storage, settings and sign-in are supplied by each platform.
+- `ui` (Compose Multiplatform): the shared screens and theme. Platform features (file pickers, permissions, Drive sign-in, updates, alarms, location, widgets, back handling) come from a `PlatformServices` implementation; unsupported features are hidden.
+- `app`: the Android app: activities, Room database and migrations, DataStore, the Android `PlatformServices`, Drive sign-in and WorkManager sync, native home-screen widgets, reminders, the wake alarm, the updater, and instrumented UI/persistence tests.
 - Exported Room schemas are under `app/schemas`. Version 1 → 2 adds item type and problem solve status; version 2 → 3 adds lab types and project-course links; version 3 → 4 adds independent experiment submission deadlines; version 4 → 5 adds routine durations/end times, dated meal times and assessment durations; version 5 → 6 adds weekly meal plans; version 6 → 7 adds per-slot rooms and exam-focus overrides; version 7 → 8 adds dated work-slot choices and their study-history links; version 8 → 9 adds experiment course ownership and retains occurrence links, supporting experiments without a schedule; version 9 → 10 adds optional assessment marks. These upgrades retain existing records. Old backups remain importable; retired semester-count/duration settings are ignored. Future schema changes require tested migrations; destructive migration is not enabled.
 
 ```powershell

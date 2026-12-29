@@ -22,7 +22,7 @@ The last common content fingerprint determines the action; phone clock differenc
 | Changed | Unchanged | Update the same Drive file |
 | Unchanged | Changed | Validate and restore Drive data |
 | Changed | Identical content | Record synchronization without rewriting |
-| Changed | Independently changed | Keep both and request a choice |
+| Changed | Independently changed | Merge record by record (see below) |
 
 Each Drive revision is identified by the file's headRevisionId and md5Checksum. Drive API v3 has no ETag and no conditional update, so Stillday reads the current revision immediately before uploading and stops if it is not the expected one. After uploading it compares Drive's checksum with the data it sent. **This check is not atomic**: if another device uploads after the check and before Drive finishes storing this upload, its Drive copy is overwritten. That window includes the whole transfer, so it grows with backup size and on slow connections. The overwritten version then exists only on the other device. If that device syncs again, it saves the version as a local safety copy before applying the Drive copy; if it is lost, erased or never syncs, the version is lost.
 
@@ -32,7 +32,16 @@ Connections made by earlier versions, which could not sync because they expected
 
 A local compare-and-set prevents a downloaded backup from replacing records edited during the download. A missing revision, invalid JSON, oversized backup or backup written by a newer app stops replacement. The maximum backup size is 20 MB. Uploads use a single multipart request, which Google documents for files of 5 MB or less; larger backups are outside that guidance and may be refused. Room record ordering and export timestamps are excluded from content-change detection.
 
-## Conflicts and recovery
+## Merging and conflicts
+
+From 1.0.31, when both devices changed, Stillday merges the two copies against the last copy they shared:
+
+- Changes to different records, or to different fields of one record, are all kept.
+- Additions on either device are kept. A deletion applies unless the other device edited that record; an edit wins over a deletion, and a deleted parent (such as a chapter) returns when another device added or edited something inside it.
+- When both devices changed the same field, the more recent edit is kept. Settings reports how many items were affected, and both full copies are saved as local safety copies.
+- Theme, notification and alarm settings belong to each device and are never copied between devices.
+
+The last shared copy is the device-local file described above. Without it (before the first successful sync on 1.0.30 or later), or if the merged result fails validation, Stillday asks instead.
 
 Settings shows **Review both copies** when both devices changed independently. Use Drive replaces the local copy; Keep this device replaces the Drive copy. The dialog compares record counts, and stale decisions are checked again before applying. Both copies are preserved locally before replacement. Up to ten recent distinct safety copies are retained and can be exported with **Export a safety copy**. These safety copies are on this device, not a separate cloud history service.
 
@@ -41,6 +50,8 @@ Imports use a durable recovery journal so interrupted database/settings replacem
 **Disconnect Drive** retains both local data and the cloud file. Erasing local data or exploring sample data disconnects automatic backup first. An Android permission or Google consent revocation may require Reconnect Google Drive.
 
 ## Check your existing Google Cloud setup
+
+First time? Follow the step-by-step [Google Cloud setup guide](GOOGLE_CLOUD_SETUP.md). The checklist below summarises it.
 
 1. Enable the Google Drive API in your Cloud project. If it is off, Stillday reports that the API is not enabled.
 2. Configure the OAuth consent screen and add your Google account as a test user if the project is in testing.

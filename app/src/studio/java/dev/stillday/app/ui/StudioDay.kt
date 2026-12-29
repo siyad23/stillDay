@@ -15,14 +15,14 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import dev.stillday.app.PlannerViewModel
+import dev.stillday.app.PlannerController
 import dev.stillday.app.data.AppState
 import dev.stillday.domain.*
 import java.time.Duration
 import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 
-@Composable internal fun StudioDay(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
+@Composable internal fun StudioDay(vm: PlannerController, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     val now = currentPlannerTime(vm, state.preferences.timezone).withSecond(0).withNano(0)
     val today = now.toLocalDate()
     val beforeWake = now < DayPlanner.wake(today, state.preferences)

@@ -9,12 +9,14 @@ class StilldayApplication : Application() {
     val repository by lazy { PlannerRepository(this, PlannerDatabase.create(this)) }
     val updates by lazy { UpdateManager(this) }
     val driveBackup by lazy { dev.stillday.app.backup.DriveBackupManager(this, repository) }
+    val lanSync by lazy { dev.stillday.app.lan.LanSyncManager(this, repository) }
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.BUILD_TYPE == "studio") return
         Reminders.createChannel(this)
         UpdateManager.schedule(this, updates.state.value.automaticChecks)
         driveBackup.start()
+        lanSync.start()
     }
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)

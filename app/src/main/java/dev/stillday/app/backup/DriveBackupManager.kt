@@ -3,6 +3,7 @@ package dev.stillday.app.backup
 import android.content.Context
 import android.util.AtomicFile
 import androidx.work.*
+import dev.stillday.app.BuildConfig
 import dev.stillday.app.Reminders
 import dev.stillday.app.StilldayApplication
 import dev.stillday.app.data.PlannerRepository
@@ -15,9 +16,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.util.concurrent.TimeUnit
-
-data class DriveBackupState(val phase: BackupSyncPhase = BackupSyncPhase.DISCONNECTED, val link: DriveLink? = null,
-    val message: String? = null, val conflict: BackupConflict? = null)
 
 class SharedDriveLinks(context: Context, name: String = "drive_backup_link") : DriveLinkStore {
     private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -33,7 +31,7 @@ class RepositoryBackupStore(private val context: Context, private val repository
     private val folder get() = File(context.filesDir, "backup-safety-copies").apply { mkdirs() }
     override suspend fun read(): BackupContent { repository.initialize(); return BackupContent.parse(repository.export()) }
     override suspend fun replace(content: BackupContent, expectedHash: String) {
-        repository.import(content.text, expectedHash)
+        repository.import(content.text, expectedHash, keepDeviceSettings = true)
         Reminders.refresh(context, repository)
     }
     override suspend fun preserve(local: BackupContent, remote: BackupContent) = withContext(Dispatchers.IO) {
@@ -53,8 +51,8 @@ class RepositoryBackupStore(private val context: Context, private val repository
 
 @OptIn(FlowPreview::class)
 class DriveBackupManager(private val context: Context, private val repository: PlannerRepository,
-    val api: DriveApi = DriveApi(GoogleDriveTokens(context)), private val links: DriveLinkStore = SharedDriveLinks(context),
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+    val api: DriveApi = DriveApi(GoogleDriveTokens(context), BuildConfig.VERSION_CODE), private val links: DriveLinkStore = SharedDriveLinks(context),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) : DriveSync {
     private val local = RepositoryBackupStore(context, repository)
     private val engine = BackupSyncEngine(local, api, links, FileBackupBases(File(context.noBackupFilesDir, "drive-sync-base")))
     private val running = Mutex()
@@ -62,7 +60,7 @@ class DriveBackupManager(private val context: Context, private val repository: P
     private var observer: Job? = null
     private val mutable = MutableStateFlow(DriveBackupState(link = links.read(), phase = if (links.read() == null)
         BackupSyncPhase.DISCONNECTED else BackupSyncPhase.PENDING))
-    val state = mutable.asStateFlow()
+    override val state = mutable.asStateFlow()
 
     fun start() {
         if (observer != null) return
@@ -92,7 +90,7 @@ class DriveBackupManager(private val context: Context, private val repository: P
         }
     }
 
-    fun onForeground() {
+    override fun onForeground() {
         if (links.read() == null) return
         enqueue()
         scope.launch { syncNow() }
@@ -156,7 +154,7 @@ class DriveBackupManager(private val context: Context, private val repository: P
         schedulePeriodic(); enqueue()
     } }
 
-    suspend fun disconnect() = engine.mutex.withLock {
+    override suspend fun disconnect() = engine.mutex.withLock {
         val wasConnected = links.read() != null
         engine.disconnect()
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
@@ -190,7 +188,12 @@ class DriveBackupManager(private val context: Context, private val repository: P
 
     private fun publish(result: BackupSyncResult) {
         mutable.value = DriveBackupState(result.phase, links.read(), when (result.phase) {
-            BackupSyncPhase.SYNCED -> "All changes backed up."
+            BackupSyncPhase.SYNCED -> when {
+                result.overlapping > 0 -> "Merged changes from another device. ${result.overlapping} item${if (result.overlapping == 1) " was" else "s were"} " +
+                    "edited on both; the most recent edit was kept, and both versions are in safety copies."
+                result.merged -> "Merged changes from another device. All changes backed up."
+                else -> "All changes backed up."
+            }
             BackupSyncPhase.CONFLICT -> "This device and Drive both changed. Choose which copy to keep; safety copies are saved on this device."
             BackupSyncPhase.PENDING -> "New changes are waiting to sync."
             else -> null

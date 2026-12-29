@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.stillday.app.ui.AssessmentEditor
 import dev.stillday.app.ui.StilldayTheme
+import dev.stillday.app.ui.StilldayPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -62,16 +63,16 @@ class QuickQuizActivity : ComponentActivity() {
         setContent {
             val vm: PlannerViewModel = viewModel()
             val state by vm.state.collectAsState()
-            StilldayTheme(state.preferences.theme) {
+            StilldayPlatform(vm) { StilldayTheme(state.preferences.theme) {
                 Surface(Modifier.fillMaxSize()) {
                     if (!state.ready) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     else if (state.data.courses.isEmpty()) androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
                         androidx.compose.material3.Text("Add a course first", style = MaterialTheme.typography.headlineSmall)
                         androidx.compose.material3.Text("Set up a semester and course in Stillday, then use this shortcut to capture quizzes.")
                         Button(onClick = { startActivity(android.content.Intent(this@QuickQuizActivity, MainActivity::class.java)); finish() }) { androidx.compose.material3.Text("Open Stillday") }
-                    } else AssessmentEditor(vm, onClose = { finish() })
+                    } else AssessmentEditor(vm.controller, onClose = { finish() })
                 }
-            }
+            } }
         }
     }
 }

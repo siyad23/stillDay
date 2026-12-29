@@ -14,7 +14,7 @@ class PlannerConverters {
 }
 
 @Dao
-abstract class PlannerDao {
+abstract class PlannerDao : SnapshotStore {
     @Query("SELECT * FROM semesters ORDER BY start") abstract suspend fun semesters(): List<Semester>
     @Query("SELECT * FROM courses") abstract suspend fun courses(): List<Course>
     @Query("SELECT * FROM schedule_rules") abstract suspend fun rules(): List<ScheduleRule>
@@ -84,11 +84,11 @@ abstract class PlannerDao {
     @Query("DELETE FROM study_plans") abstract suspend fun clearPlans()
     @Query("DELETE FROM work_slot_assignments") abstract suspend fun clearWorkSlots()
 
-    @Transaction open suspend fun load(): Snapshot = Snapshot(semesters(), courses(), rules(), occurrences(), chapters(), topics(),
+    @Transaction override suspend fun load(): Snapshot = Snapshot(semesters(), courses(), rules(), occurrences(), chapters(), topics(),
         periods(), assessments(), coverage(), assignments(), projects(), milestones(), todos(), experiments(), meals(),
         mealOverrides(), travel(), routines(), routineOccurrences(), reviews(), plans(), workSlots())
 
-    @Transaction open suspend fun replace(s: Snapshot) {
+    @Transaction override suspend fun replace(s: Snapshot) {
         clearWorkSlots(); clearPlans(); clearReviews(); clearRoutineOccurrences(); clearRoutines(); clearTravel(); clearMealOverrides(); clearMeals()
         clearExperiments(); clearTodos(); clearMilestones(); clearProjects(); clearAssignments(); clearCoverage(); clearAssessments()
         clearPeriods(); clearTopics(); clearChapters(); clearOccurrences(); clearRules(); clearCourses(); clearSemesters()
@@ -102,7 +102,7 @@ abstract class PlannerDao {
      * Rewrites only the tables that differ. [previous] must match the stored records; use [replace] when that is unknown.
      * Each changed table is cleared first because a row-by-row upsert can break unique indices when rows swap values.
      */
-    @Transaction open suspend fun update(previous: Snapshot, next: Snapshot) {
+    @Transaction override suspend fun update(previous: Snapshot, next: Snapshot) {
         if (previous.semesters != next.semesters) { clearSemesters(); semesters(next.semesters) }
         if (previous.courses != next.courses) { clearCourses(); courses(next.courses) }
         if (previous.rules != next.rules) { clearRules(); rules(next.rules) }

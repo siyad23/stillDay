@@ -39,7 +39,7 @@ class StudioUiTest {
         rule.runOnUiThread {
             rule.activity.setContent {
                 CompositionLocalProvider(LocalDayClock provides { fixed }) {
-                    PlannerApp(viewModel(), studioDay = { vm, state, agenda, open, navigate ->
+                    AndroidPlannerApp(viewModel(), studioDay = { vm, state, agenda, open, navigate ->
                         if (agenda) StudioDay(vm, state, open, navigate) else StudioLanding(vm, state, open, navigate)
                     }, studioNavigation = { tab, select, navigate, quiz, content ->
                         StudioGlassNavigation(tab, select, navigate, quiz, content)

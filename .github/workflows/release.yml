@@ -80,14 +80,14 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           python -m unittest discover -s scripts -p 'test_*.py'
-          bash ./gradlew :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon --console=plain -PstilldayVersionCode="$RELEASE_VERSION_CODE" -PstilldayVersionName="$RELEASE_VERSION_NAME"
+          bash ./gradlew :domain:test :core:desktopTest :ui:desktopTest :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon --console=plain -PstilldayVersionCode="$RELEASE_VERSION_CODE" -PstilldayVersionName="$RELEASE_VERSION_NAME"
       - name: Generate verified update assets
         env:
           RELEASE_VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: python scripts/create-update-manifest.py --apk app/build/outputs/apk/release/app-release.apk --tag "$RELEASE_TAG" --expected-version-code "$RELEASE_VERSION_CODE"
       - name: Prepare release notes
         run: |
-          printf '%s\n' "Stillday $RELEASE_TAG" '' 'Install Stillday.apk or update from Settings → App updates.' 'This draft includes the APK, update metadata and SHA-256 checksums.' > artifacts/release/release-notes.md
+          printf '%s\n' "Stillday $RELEASE_TAG" '' 'Android: install Stillday.apk or update from Settings → App updates.' 'Windows: install Stillday-windows.msi or update from Settings → App updates.' '' 'Publish this draft only after the Windows job has attached Stillday-windows.msi and update-windows.json. SHA-256 checksums are in SHA256SUMS.txt and SHA256SUMS-windows.txt.' > artifacts/release/release-notes.md
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,3 +104,58 @@ jobs:
           from pathlib import Path
           (Path(os.environ['RUNNER_TEMP']) / 'stillday-release.jks').unlink(missing_ok=True)
           PY
+
+  windows:
+    # Attaches the Windows installer to the draft the Android job created, so one release serves both apps.
+    needs: release
+    runs-on: windows-2025
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate tag against committed app version
+        id: version
+        run: python scripts/release-version.py --tag "$RELEASE_TAG" --github-output "$GITHUB_OUTPUT"
+      - name: Set up Java 17
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+      - name: Test and package the Windows installer
+        env:
+          RELEASE_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          RELEASE_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          # Optional: without a Desktop OAuth client the app says Google Drive isn't set up. Installed-app client
+          # secrets are not confidential by Google's design, but are still kept out of the repository.
+          STILLDAY_DESKTOP_CLIENT_ID: ${{ secrets.STILLDAY_DESKTOP_CLIENT_ID }}
+          STILLDAY_DESKTOP_CLIENT_SECRET: ${{ secrets.STILLDAY_DESKTOP_CLIENT_SECRET }}
+        run: |
+          python -m unittest discover -s scripts -p 'test_*.py'
+          ./gradlew :desktop:test :desktop:packageMsi --no-daemon --console=plain -PstilldayVersionCode="$RELEASE_VERSION_CODE" -PstilldayVersionName="$RELEASE_VERSION_NAME"
+      - name: Generate verified Windows update assets
+        env:
+          RELEASE_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          RELEASE_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          shopt -s nullglob
+          msi=(desktop/build/compose/binaries/main/msi/*.msi)
+          if [ "${#msi[@]}" -ne 1 ]; then echo "Expected exactly one MSI, found ${#msi[@]}"; exit 1; fi
+          python scripts/create-windows-update-manifest.py --msi "${msi[0]}" --tag "$RELEASE_TAG" --version-code "$RELEASE_VERSION_CODE" --version-name "$RELEASE_VERSION_NAME"
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$RELEASE_TAG" artifacts/windows/Stillday-windows.msi artifacts/windows/update-windows.json artifacts/windows/SHA256SUMS-windows.txt

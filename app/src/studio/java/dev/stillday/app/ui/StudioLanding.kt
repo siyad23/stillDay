@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import dev.stillday.app.PlannerViewModel
+import dev.stillday.app.PlannerController
 import dev.stillday.app.R
 import dev.stillday.app.data.AppState
 import dev.stillday.domain.*
@@ -47,7 +47,7 @@ private enum class LandingMode { NOW, UPCOMING, CAROUSEL }
 private val activityTypeface = FontFamily(Font(R.font.barlow_condensed_black))
 private val timeTypeface = FontFamily(Font(R.font.barlow_condensed_semibold))
 
-@Composable internal fun StudioLanding(vm: PlannerViewModel, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
+@Composable internal fun StudioLanding(vm: PlannerController, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     val now = currentPlannerTime(vm, state.preferences.timezone).withSecond(0).withNano(0)
     dailyStudyPlan(vm, state, now)
     val date = now.toLocalDate()
@@ -172,7 +172,7 @@ private val timeTypeface = FontFamily(Font(R.font.barlow_condensed_semibold))
 private fun DayBlock.displayTitle(): String =
     if (kind == DayBlockKind.STUDY && manual && detail.isNotBlank()) detail else title
 
-@Composable private fun UpcomingActivities(vm: PlannerViewModel, now: LocalDateTime, timeline: SceneTime, state: AppState,
+@Composable private fun UpcomingActivities(vm: PlannerController, now: LocalDateTime, timeline: SceneTime, state: AppState,
     open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     val activities = timeline.blocks.filter {
         it.start > now && it.kind !in listOf(DayBlockKind.PREPARATION, DayBlockKind.MEAL, DayBlockKind.REST)
@@ -201,7 +201,7 @@ private fun DayBlock.displayTitle(): String =
     }
 }
 
-@Composable private fun StudioActivityDetails(vm: PlannerViewModel, block: DayBlock, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
+@Composable private fun StudioActivityDetails(vm: PlannerController, block: DayBlock, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

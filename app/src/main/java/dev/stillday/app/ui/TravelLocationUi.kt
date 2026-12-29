@@ -25,8 +25,6 @@ import dev.stillday.domain.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal enum class LocationCheck { IDLE, CHECKING, NO_PERMISSION, UNAVAILABLE, UNCERTAIN, SAVE_FAILED, DETECTED }
-
 @Composable internal fun TravelLocationEffects(vm: PlannerViewModel, preferences: Preferences, refresh: Int,
     updateCheck: (LocationCheck) -> Unit, offerReturn: () -> Unit) {
     val context = LocalContext.current
@@ -100,7 +98,7 @@ private val foregroundPermissions = arrayOf(Manifest.permission.ACCESS_COARSE_LO
         location.inferredArrival?.let { Text("Assumed Monday arrival · ${dateLabel(it)} · ${timeLabel(it)}") }
         plannedReturn?.let { Text("Back at ${returnPlace(it.place)} · ${dateLabel(it.at)} · ${timeLabel(it.at)}") }
         if (location.place == Place.OTHER && visit?.place == Place.OTHER) {
-            TextButton(onClick = { open(returnForm(vm, visit)) }) { Text(if (plannedReturn == null) "Set return" else "Edit return") }
+            TextButton(onClick = { open(returnForm(vm.controller, visit)) }) { Text(if (plannedReturn == null) "Set return" else "Edit return") }
         }
         if (check == LocationCheck.NO_PERMISSION) {
             TextButton(onClick = {
@@ -170,24 +168,3 @@ private val foregroundPermissions = arrayOf(Manifest.permission.ACCESS_COARSE_LO
         if (current != null) TextButton(onClick = { save(null) }) { Text("Remove saved location") }
     }
 }
-
-internal fun returnForm(vm: PlannerViewModel, visit: LocationVisit): FormSpec {
-    val plan = visit.plannedReturn?.takeIf { it.at.dateTime() > vm.repository.now() }
-    val suggested = plan?.at?.dateTime() ?: vm.repository.now().plusHours(1).withSecond(0).withNano(0)
-    return FormSpec("When will you be back?", listOf(
-        FormField("place", "Returning to", (plan?.place ?: Place.UNIVERSITY).name,
-            listOf(Choice(Place.UNIVERSITY.name, "University"), Choice(Place.HOME.name, "Home"))),
-        FormField("date", "Return date", suggested.toLocalDate().toString()),
-        FormField("time", "Return time", suggested.toLocalTime().toString())
-    ), "Meals will follow the return time you enter.") { values ->
-        val at = values.at()
-        require(at.dateTime() > vm.repository.now()) { "Choose a return time in the future." }
-        vm.preferences { p ->
-            val active = p.locationVisit
-            if (active?.place != Place.OTHER || active.since != visit.since) p
-            else p.copy(locationVisit = active.copy(plannedReturn = PlannedReturn(Place.valueOf(values.required("place")), at)))
-        }
-    }
-}
-
-private fun returnPlace(place: Place): String = if (place == Place.HOME) "Home" else "University"

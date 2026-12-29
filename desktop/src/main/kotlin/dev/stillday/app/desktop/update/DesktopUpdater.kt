@@ -68,7 +68,8 @@ class DesktopUpdater(private val source: WindowsReleaseSource, private val trans
 
     /** Checks shortly after start and then daily while automatic checks are on. */
     fun start(firstDelayMillis: Long = 60_000, intervalMillis: Long = 24 * 60 * 60_000L) {
-        folder.listFiles()?.forEach { it.delete() }
+        // Last run's installer and script are spent; the install log is kept so a failed update can be looked into.
+        folder.listFiles()?.filter { it.name != INSTALL_LOG }?.forEach { it.delete() }
         scope.launch {
             delay(firstDelayMillis)
             while (isActive) {
@@ -128,8 +129,13 @@ class DesktopUpdater(private val source: WindowsReleaseSource, private val trans
         val update = mutable.value.update ?: return
         try { WindowsUpdatePolicy.validateDownload(update.manifest, installer.length(), sha256(installer)) }
         catch (e: IllegalArgumentException) { installer.delete(); mutable.value = mutable.value.copy(phase = UpdatePhase.ERROR, message = e.message); return }
+        // The old version's uninstall wipes its whole folder, so an installer inside it would vanish mid-install.
+        if (installer.canonicalFile.startsWith(exe.canonicalFile.parentFile)) {
+            mutable.value = mutable.value.copy(phase = UpdatePhase.ERROR, message = "The update was saved inside the app folder. Install it from the release page instead.")
+            return
+        }
         val script = File(folder, "install-${now()}.cmd")
-        script.writeText(installScript(installer, exe), Charsets.UTF_8)
+        script.writeText(installScript(installer, exe, File(folder, INSTALL_LOG)), Charsets.UTF_8)
         mutable.value = mutable.value.copy(phase = UpdatePhase.INSTALLING)
         launch(listOf("cmd.exe", "/c", script.absolutePath))
         quit()
@@ -140,20 +146,39 @@ class DesktopUpdater(private val source: WindowsReleaseSource, private val trans
     }.getOrDefault(true)
 
     companion object {
+        const val INSTALL_LOG = "install.log"
+
+        /**
+         * Where installers are downloaded: `%LOCALAPPDATA%\Stillday Updates`, beside the installed app, never inside
+         * it. The MSI installs to `%LOCALAPPDATA%\Stillday`, and removing the old version (which a major upgrade does
+         * before copying the new files) deletes that whole folder, including an installer saved there.
+         */
+        fun downloadFolder(localAppData: File?, fallback: File): File =
+            localAppData?.let { File(it, "Stillday Updates") } ?: File(fallback, "updates")
+
         fun sha256(file: File): String = MessageDigest.getInstance("SHA-256").let { digest ->
             file.inputStream().use { input -> val buffer = ByteArray(1 shl 16); while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
             digest.digest().joinToString("") { "%02x".format(it) }
         }
 
         /**
-         * Waits for this app to exit, installs with a progress bar and no questions, then opens Stillday again (also
-         * after a cancelled or failed install, so the person is never left without the app).
+         * Waits for this app to exit, installs with a progress bar and no questions (logging to [log]), then opens
+         * Stillday again. A cancelled or failed install that was rolled back leaves the old version, which opens. If no
+         * Stillday is left at all, the installer opens with its full window so the person can retry and see any error.
          */
-        fun installScript(installer: File, exe: File): String {
-            require(listOf(installer.path, exe.path).none { it.contains('"') || it.contains('%') || it.contains('\n') }) { "Unexpected installer path." }
+        fun installScript(installer: File, exe: File, log: File): String {
+            val paths = listOf(installer, exe, log).map { it.absolutePath }
+            require(paths.none { it.contains('"') || it.contains('%') || it.contains('\n') || it.contains('!') }) { "Unexpected installer path." }
+            val (msi, app, logPath) = paths
             return listOf("@echo off", "timeout /t 2 /nobreak >nul",
-                "start \"\" /wait msiexec /i \"${installer.absolutePath}\" /passive /norestart",
-                "start \"\" \"${exe.absolutePath}\"", "del \"%~f0\"").joinToString("\r\n", postfix = "\r\n")
+                "start \"\" /wait msiexec /i \"$msi\" /passive /norestart /l*v \"$logPath\"",
+                "if exist \"$app\" (",
+                "  del \"$msi\"",
+                "  start \"\" \"$app\"",
+                ") else (",
+                "  start \"\" msiexec /i \"$msi\"",
+                ")",
+                "del \"%~f0\"").joinToString("\r\n", postfix = "\r\n")
         }
     }
 }

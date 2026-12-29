@@ -30,6 +30,10 @@ Weekly meals: choose the weekday, then use each meal's Eat/Skip switch. Wednesda
 
 Validation: core tests for meal precedence, persistence/migration tests, UI interaction tests, palette contrast checks and real 1080 × 2400 Pixel 7 screenshots in Paper and Charcoal, plus larger text.
 
+## Ops
+
+Ops uses a muted teal with a briefcase icon. Each row leads with a date tile: the day over the month, or an approximate date's name over its year ("Fall" over "2027"). The tile is rust within a week, teal within three weeks, and neutral after that. Next comes the title, one supporting line, and a quiet status line, with how far off the date is on the right. Rows sit in cards grouped by This week, Next 2 weeks, then by month or approximate date. Later groups show five rows until expanded.
+
 ## Experiments and notification choices
 
 Experiment-based labs lead with Experiments. A detail page groups the scheduled date/time/room/attendance link separately from prework and report cards. Work lists both kinds independently, with deadlines and visible submitted states; completed submissions use sage or neutral styling. Previous chapter history remains reachable without competing with the main experiment list.

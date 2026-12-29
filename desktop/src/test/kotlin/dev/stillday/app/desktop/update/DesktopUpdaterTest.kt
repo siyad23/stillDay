@@ -44,8 +44,10 @@ class DesktopUpdaterTest {
         }
     }
 
-    private fun updater(github: FakeGitHub, installed: Long = 33, exe: File? = File(folder.root, "Stillday.exe"), launched: MutableList<List<String>> = mutableListOf()) =
-        DesktopUpdater(WindowsReleaseSource(github), github, folder.newFolder(), File(folder.root, "updates-${System.nanoTime()}.json"), installed, scope,
+    /** The installed app lives in its own folder, as `%LOCALAPPDATA%\\Stillday`; downloads go beside it. */
+    private fun updater(github: FakeGitHub, installed: Long = 33, exe: File? = File(folder.root, "Stillday/Stillday.exe"),
+        launched: MutableList<List<String>> = mutableListOf(), downloads: File = folder.newFolder()) =
+        DesktopUpdater(WindowsReleaseSource(github), github, downloads, File(folder.root, "updates-${System.nanoTime()}.json"), installed, scope,
             appExe = exe, launch = { launched += it })
 
     private suspend fun DesktopUpdater.until(phase: UpdatePhase) = withTimeout(5_000) { while (state.value.phase != phase) delay(5) }
@@ -64,6 +66,33 @@ class DesktopUpdaterTest {
         val script = File(command[2]).readText()
         assertTrue(script, script.contains("msiexec /i \"${updater.state.value.installer!!.absolutePath}\" /passive /norestart"))
         assertTrue(script.contains("Stillday.exe"))
+    }
+
+    /** Removing the old version deletes its install folder; an installer saved there vanished mid-update (Error 1316). */
+    @Test fun downloadsAreKeptOutsideTheInstallFolder() {
+        val local = File("C:\\Users\\A B\\AppData\\Local")
+        val downloads = DesktopUpdater.downloadFolder(local, File("C:\\Users\\A B\\AppData\\Roaming\\Stillday"))
+        assertEquals(File(local, "Stillday Updates"), downloads)
+        assertFalse(downloads.startsWith(File(local, "Stillday")))
+    }
+
+    @Test fun anInstallerInsideTheAppFolderIsNotRun() = runBlocking {
+        val launched = mutableListOf<List<String>>()
+        val app = folder.newFolder("Installed")
+        val updater = updater(FakeGitHub(), exe = File(app, "Stillday.exe"), launched = launched, downloads = File(app, "updates").apply { mkdirs() })
+        updater.check(); updater.download(); updater.until(UpdatePhase.READY)
+        updater.install { fail("Must not quit") }
+        assertEquals(UpdatePhase.ERROR, updater.state.value.phase)
+        assertTrue(launched.isEmpty())
+    }
+
+    @Test fun startClearsSpentInstallersButKeepsTheInstallLog() {
+        val downloads = folder.newFolder()
+        val log = File(downloads, DesktopUpdater.INSTALL_LOG).apply { writeText("log") }
+        val spent = listOf(File(downloads, WindowsUpdatePolicy.MSI_NAME), File(downloads, "install-1.cmd")).onEach { it.writeText("x") }
+        updater(FakeGitHub(), downloads = downloads).start(firstDelayMillis = 60_000)
+        assertTrue(log.exists())
+        assertTrue(spent.none { it.exists() })
     }
 
     @Test fun aWrongChecksumIsNeverInstalled() = runBlocking {
@@ -117,9 +146,35 @@ class DesktopUpdaterTest {
     }
 
     @Test fun installScriptQuotesPathsWithSpaces() {
-        val script = DesktopUpdater.installScript(File("C:\\Users\\A B\\AppData\\Local\\Stillday\\updates\\Stillday-windows.msi"),
-            File("C:\\Users\\A B\\AppData\\Local\\Stillday\\Stillday.exe"))
-        assertTrue(script.contains("msiexec /i \"C:\\Users\\A B\\AppData\\Local\\Stillday\\updates\\Stillday-windows.msi\" /passive"))
-        assertTrue(script.contains("start \"\" \"C:\\Users\\A B\\AppData\\Local\\Stillday\\Stillday.exe\""))
+        val msi = "C:\\Users\\A B (C)\\AppData\\Local\\Stillday Updates\\Stillday-windows.msi"
+        val exe = "C:\\Users\\A B (C)\\AppData\\Local\\Stillday\\Stillday.exe"
+        val script = DesktopUpdater.installScript(File(msi), File(exe), File("C:\\Users\\A B (C)\\AppData\\Local\\Stillday Updates\\install.log"))
+        assertTrue(script, script.contains("msiexec /i \"$msi\" /passive /norestart /l*v \"C:\\Users\\A B (C)\\AppData\\Local\\Stillday Updates\\install.log\""))
+        assertTrue(script.contains("if exist \"$exe\" ("))
+        assertTrue(script.contains("start \"\" \"$exe\""))
+        // Nothing left to open: the installer's own window lets the person retry and see why.
+        assertTrue(script.contains("start \"\" msiexec /i \"$msi\"\r\n"))
+    }
+
+    /** Runs the real script with cmd.exe and stand-ins for msiexec and the app (Windows only). */
+    @Test fun installScriptRunsOnWindows() {
+        Assume.assumeTrue(System.getProperty("os.name").startsWith("Windows"))
+        val dir = folder.newFolder("run (1)")
+        val msi = File(dir, "Stillday-windows.msi").apply { writeText("msi") }
+        val script = DesktopUpdater.installScript(msi, File(dir, "missing.exe"), File(dir, "install.log"))
+            // Plain echo instead of starting msiexec: `start` would open a console window for a built-in command.
+            .replace("timeout /t 2 /nobreak >nul", "rem").replace("start \"\" /wait msiexec", "echo").replace("start \"\" msiexec", "echo").replace("start \"\" ", "echo ")
+        assertFalse(script, "start \"\"" in script)
+        val file = File(dir, "install.cmd").apply { writeText(script) }
+        val process = ProcessBuilder("cmd.exe", "/c", file.absolutePath).redirectErrorStream(true)
+            .redirectOutput(File(dir, "out.txt")).start()
+        val done = process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
+        if (!done) process.destroyForcibly()
+        assertTrue("the script finished", done)
+        // A script deleting itself always ends with "The batch file cannot be found" (exit 1), so check what it did.
+        val output = File(dir, "out.txt").readText()
+        assertTrue(output, output.lines().any { it.trim() == "/i \"${msi.absolutePath}\"" })
+        assertTrue("the installer is kept for a retry when no app is left", msi.exists())
+        assertFalse("the script removes itself", file.exists())
     }
 }

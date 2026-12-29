@@ -51,10 +51,11 @@ class DesktopApp(val storage: DesktopStorage, notify: (ReminderNotice) -> Unit) 
             if (shown) ops.sync.refresh()
         }
 
-    /** Downloads go to the local (non-roaming) app data folder: installers don't belong in a roaming profile. */
+    /** Downloads go to local (non-roaming) app data, outside the install folder: see [DesktopUpdater.downloadFolder]. */
     val updater = dev.stillday.app.desktop.update.DesktopUpdater(
         dev.stillday.app.desktop.update.WindowsReleaseSource(dev.stillday.app.updates.GitHubTransport()), dev.stillday.app.updates.GitHubTransport(),
-        File(System.getenv("LOCALAPPDATA")?.let(::File) ?: root, "Stillday/updates"), File(root, "updates.json"),
+        dev.stillday.app.desktop.update.DesktopUpdater.downloadFolder(System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File), root),
+        File(root, "updates.json"),
         DesktopBuildConfig.VERSION_CODE.toLong(), scope)
 
     fun start() {

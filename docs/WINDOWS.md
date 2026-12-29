@@ -12,7 +12,7 @@ What it adds on the PC:
 - **Automatic updates:** Settings → *App updates*. Checks GitHub Releases daily, verifies the installer, installs it and reopens Stillday.
 - Phone-only: widgets, the Fajr wake alarm, location detection.
 
-Data lives in `%APPDATA%\Stillday` (planner records `planner.json`, settings, Drive connection, encrypted Drive sign-in, paired phones, safety copies, window position). Downloaded updates go to `%LOCALAPPDATA%\Stillday\updates` and are deleted at the next start. Uninstalling keeps it; delete the folder to start over.
+Data lives in `%APPDATA%\Stillday` (planner records `planner.json`, settings, Drive connection, encrypted Drive sign-in, paired phones, safety copies, window position). Uninstalling keeps it; delete the folder to start over. The app itself installs to `%LOCALAPPDATA%\Stillday`, which uninstalling and upgrading remove completely. So downloaded updates go beside it, to `%LOCALAPPDATA%\Stillday Updates`, and are deleted at the next start. The last update's Windows Installer log stays there as `install.log`.
 
 ## Build and run
 

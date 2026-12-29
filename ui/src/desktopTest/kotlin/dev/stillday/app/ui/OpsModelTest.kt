@@ -21,35 +21,49 @@ class OpsModelTest {
 
     private fun items(vararg rows: OpsRow) = OpsView.items(Snapshot(opsTables = listOf(phd), opsRows = rows.toList()), today)
 
-    @Test fun deadlinesGroupOpenTrackedEntriesByWindowSoonestFirst() {
+    private fun labels(groups: List<OpsModel.Group>) = groups.map { it.label to it.items.map { item -> item.row.id } }
+
+    @Test fun deadlinesShowEveryOpenEntryAheadByWeekThenMonthThenSpan() {
         val groups = OpsModel.deadlines(items(
-            row("later", "Shortlisted", "2027-03-01"),
+            row("march", "Not applied", "2027-03-01"),
             row("soon", "Considering", "2027-01-03"),
             row("today", "Preparing", "2026-12-29"),
-            row("fortnight", "Shortlisted", "2027-01-10"),
+            row("fortnight", "", "2027-01-10"),
+            row("jan-late", "Not applied", "2027-01-25"),
+            row("fall", "Not applied", "Fall 2027"),
+            row("sep", "Not applied", "September 2027"),
+            row("december", "Not applied", "December 2026"),
+            row("early", "Not applied", "Early 2027"),
             row("rolling", "Shortlisted", "Rolling"),
             row("waiting", "Applied", "2026-12-01"),
-            row("untracked", "Not applied", "2027-01-02"),
+            row("missed", "Not applied", "2026-12-01"),
+            row("undated", "Not applied"),
             row("rejected", "Rejected", "2027-01-02")), today)
-        assertEquals(listOf(OpsModel.Window.THIS_WEEK, OpsModel.Window.NEXT_TWO_WEEKS, OpsModel.Window.LATER, OpsModel.Window.NO_DATE,
-            OpsModel.Window.PASSED), groups.map { it.first })
-        assertEquals(listOf("today", "soon"), groups[0].second.map { it.row.id })
-        assertEquals(listOf("fortnight"), groups[1].second.map { it.row.id })
-        assertEquals(listOf("later"), groups[2].second.map { it.row.id })
-        assertEquals(listOf("rolling"), groups[3].second.map { it.row.id })
-        assertEquals(listOf("waiting"), groups[4].second.map { it.row.id })
+        assertEquals(listOf(
+            OpsModel.THIS_WEEK to listOf("today", "december", "soon"),
+            OpsModel.NEXT_TWO_WEEKS to listOf("fortnight"),
+            "January 2027" to listOf("jan-late"),
+            "Early 2027" to listOf("early"),
+            "March 2027" to listOf("march"),
+            "September 2027" to listOf("sep"),
+            "Fall 2027" to listOf("fall"),
+            OpsModel.NO_DATE to listOf("rolling"),
+            OpsModel.DEADLINE_PASSED to listOf("waiting")), labels(groups))
+        assertEquals(OpsModel.Tone.URGENT, groups[0].tone)
+        assertEquals(OpsModel.Tone.LATER, groups[2].tone)
     }
 
-    @Test fun aNextActionBeforeTheDeadlineDecidesTheWindowAndLabel() {
+    @Test fun aNextActionBeforeTheDeadlineIsTheKeyDate() {
         val item = items(row("a", "Applied", "2027-02-20", next = "2027-01-02")).single()
-        assertEquals(LocalDate.of(2027, 1, 2), OpsModel.keyDate(item, today))
-        assertTrue(OpsModel.keyIsNextAction(item, today))
-        assertEquals(OpsModel.Window.THIS_WEEK, OpsModel.window(item, today))
-        assertEquals("2 Jan · 4 days", OpsModel.keyLabel(item, today))
+        val key = OpsView.keyDate(item, today)!!
+        assertEquals(OpsDateRole.NEXT_ACTION, key.role)
+        assertEquals("Next action 2 Jan · 4 days", OpsModel.keyLabel(key, today))
+        assertEquals(OpsModel.THIS_WEEK, OpsModel.deadlines(listOf(item), today).single().label)
         assertEquals("20 Feb · 53 days", OpsModel.deadlineLabel(item, today))
+        assertEquals(OpsDateRole.DEADLINE, OpsModel.rowDate(item, today, deadlines = false)!!.role)
     }
 
-    @Test fun deadlineLabelsReadDateFirstAndKeepWrittenDeadlines() {
+    @Test fun labelsAndTilesReadDateFirstForDaysAndSpans() {
         val (a, b, c, d, e) = items(row("a", "", "2027-01-08"), row("b", "", "2026-12-30"), row("c", "", "2026-12-20"),
             row("d", "", "Rolling"), row("e", "", "2027-09-01"))
         assertEquals("8 Jan · 10 days", OpsModel.deadlineLabel(a, today))
@@ -59,18 +73,70 @@ class OpsModelTest {
         assertEquals("1 Sep, 2027 · 246 days", OpsModel.deadlineLabel(e, today))
         assertNull(OpsModel.deadlineLabel(items(row("f", "")).single(), today))
         assertEquals("29 Dec · Today", OpsModel.deadlineLabel(items(row("g", "", "2026-12-29")).single(), today))
+        assertEquals("Fall 2027 · in ~9 months", OpsModel.deadlineLabel(items(row("h", "", "Fall 2027")).single(), today))
+        assertEquals("Nov 2026 · Passed", OpsModel.deadlineLabel(items(row("i", "", "November 2026")).single(), today))
+        assertEquals("This month", OpsModel.relative(OpsDates.read("Dec 2026")!!, today))
+        assertEquals("Now", OpsModel.relative(OpsDates.read("Late 2026")!!, today))
+        assertEquals("Soon", OpsModel.relative(OpsDates.read("Early 2027")!!, today))
+        assertEquals("Next month", OpsModel.relative(OpsDates.read("Late January 2027")!!, today))
+        assertEquals("in ~2 months", OpsModel.relative(OpsDates.read("February 2027")!!, today))
+        assertEquals("8" to "JAN", OpsModel.tile(OpsDates.read("2027-01-08")))
+        assertEquals("Fall" to "2027", OpsModel.tile(OpsDates.read("Fall 2027")))
+        assertEquals("Sep–Nov" to "2027", OpsModel.tile(OpsDates.read("September–November 2027")))
+        assertEquals("Mid Jan" to "2027", OpsModel.tile(OpsDates.read("Mid-January 2027")))
+        assertEquals("2027" to "", OpsModel.tile(OpsDates.read("2027")))
+        assertEquals("–" to "", OpsModel.tile(null))
     }
 
-    @Test fun tabListsSortByDeadlineThenPriorityWithUndatedAndPassedLast() {
-        val sorted = OpsModel.sorted(items(
+    @Test fun tabListsGroupByMonthWithUndatedAndPassedLast() {
+        val groups = OpsModel.listGroups(items(
             row("undated-high", "", fit = "High", position = 0),
             row("passed-old", "", "2026-10-01", position = 1),
             row("jan-low", "", "2027-01-08", fit = "Low", position = 2),
             row("jan-high", "", "2027-01-08", fit = "5 - Excellent", position = 3),
             row("dec", "", "2026-12-31", position = 4),
             row("passed-recent", "", "2026-12-20", position = 5),
-            row("undated", "", position = 6)), today)
-        assertEquals(listOf("dec", "jan-high", "jan-low", "undated-high", "undated", "passed-recent", "passed-old"), sorted.map { it.row.id })
+            row("undated", "", position = 6),
+            row("fall", "", "Fall 2027", position = 7),
+            row("jan-fuzzy", "", "Mid January 2027", position = 8)), today)
+        assertEquals(listOf("December 2026" to listOf("dec"), "January 2027" to listOf("jan-high", "jan-low", "jan-fuzzy"),
+            "Fall 2027" to listOf("fall"), OpsModel.NO_DATE to listOf("undated-high", "undated"),
+            OpsModel.PASSED to listOf("passed-recent", "passed-old")), labels(groups))
+        assertEquals(listOf("dec", "jan-high", "jan-low", "jan-fuzzy", "fall", "undated-high", "undated", "passed-recent", "passed-old"),
+            OpsModel.sorted(groups.flatMap { it.items }, today).map { it.row.id })
+        assertEquals(OpsModel.Tone.URGENT, groups[0].tone)
+    }
+
+    @Test fun overviewCountsTheWeekAndWhereYouStand() {
+        val overview = OpsModel.overview(items(row("a", "Applied", "2027-01-02"), row("b", "Shortlisted", "2027-02-02"),
+            row("c", "Not applied", "2026-12-31"), row("d", "Rejected", "2027-01-01")), today)
+        assertEquals(OpsModel.Overview(thisWeek = 2, applying = 1, shortlisted = 1), overview)
+    }
+
+    @Test fun rowMetaIsOneQuietLine() {
+        val item = items(row("a", "Not applied", "2027-01-02", fit = "High")).single()
+        assertEquals("PhD · Fit: High", OpsModel.meta(item, showKind = true))
+        assertEquals("Fit: High", OpsModel.meta(item, showKind = false))
+        assertEquals("Preparing · Fit: High", OpsModel.meta(items(row("p", "Preparing", fit = "High")).single(), showKind = false))
+        val jobs = OpsTable("j:2", "j", 2, "Jobs", "Job Database", listOf("Role Title", "Fit Rating", "My Application Status"))
+        val job = OpsView.item(jobs, OpsRow("j", jobs.id, mapOf("Role Title" to "Engineer", "Fit Rating" to "5 - Top Fit")), today)
+        assertEquals("Top Fit", OpsModel.meta(job, showKind = false))
+        val shortlisted = items(row("s", "", "2027-01-02")).single().copy(stage = OpsStage.SHORTLIST)
+        assertEquals("Shortlisted", OpsModel.meta(shortlisted, showKind = false))
+    }
+
+    @Test fun entryDetailsShowSheetDatesReadably() {
+        val table = OpsTable("s:9", "s", 9, "PhD", "Opportunities", listOf("Position Title", "Start Date", "Funding Type"))
+        val rows = listOf(OpsRow("a", table.id, mapOf("Start Date" to "46631")), OpsRow("b", table.id, mapOf("Start Date" to "Fall 2027")))
+        assertEquals("1 Sep, 2027", OpsModel.displayValue(table, "Start Date", "46631", rows))
+        assertEquals("Fall 2027", OpsModel.displayValue(table, "Start Date", "Fall 2027", rows))
+        assertEquals("46631", OpsModel.displayValue(table, "Funding Type", "46631", rows))
+    }
+
+    @Test fun stageFiltersAppearOnlyWhenTheyNarrowSomething() {
+        assertTrue(OpsModel.stageFilters(items(row("a", "Not applied"), row("b", "Not applied"))).isEmpty())
+        assertEquals(listOf(OpsModel.StageFilter.ALL to 3, OpsModel.StageFilter.NEW to 2, OpsModel.StageFilter.DONE to 1),
+            OpsModel.stageFilters(items(row("a", "Not applied"), row("b", ""), row("c", "Rejected"))))
     }
 
     @Test fun priorityScoresUnderstandWordsAndRatings() {

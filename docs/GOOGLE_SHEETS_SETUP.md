@@ -49,6 +49,10 @@ Do this once per spreadsheet, in Google Sheets in a browser.
    Dashboard or summary tabs without a frozen row are skipped, and left untouched.
 3. **Keep the dropdowns.** Columns with a dropdown (data validation, "Dropdown" chips) become choice lists in Stillday. Stillday reads the choices from row 2's validation, so apply a dropdown to the whole column, not just a few cells.
 4. **Formula columns are read-only.** Stillday shows them but never writes over them. Edit their inputs instead.
+5. **Dates can be exact or approximate.** Exact dates in any common style work (`2027-01-08`, `08-Jan-2027`, `Jan 8, 2027`, or a date cell). So do approximate ones: `September 2027`, `Sep–Nov 2027`, `Fall 2027`, `Early 2027`, `Mid-January 2027`, `Q3 2027`, `2027`.
+   - Approximate dates sort by when they could start. `Fall 2027` sits with September 2027.
+   - Only exact deadlines get reminders and calendar entries.
+   - Text such as `Not stated` or `Rolling` is shown as written, under "No date yet".
 
 ## Step 5: Connect and link in Stillday
 

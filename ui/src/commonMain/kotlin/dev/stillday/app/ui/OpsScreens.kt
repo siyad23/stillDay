@@ -1,24 +1,40 @@
 package dev.stillday.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.stillday.app.PlannerController
 import dev.stillday.app.data.AppState
@@ -30,30 +46,33 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private const val DEADLINES = "Deadlines"
-private const val MORE = "More"
-/** Long tabs show this many rows until asked for the rest, so a big tracker opens quickly. */
-private const val PAGE_ROWS = 60
+internal const val OPS_DEADLINES = "Deadlines"
+internal const val OPS_MORE = "More"
+/** Groups after the first three weeks show this many entries until asked for the rest, so long trackers stay scannable. */
+private const val GROUP_ROWS = 5
 
 @Composable private fun opsSyncState(vm: PlannerController): OpsSyncState? =
     vm.ops?.let { it.state.collectAsStateWithLifecycle().value }
 
-/** The Ops home: sync status and decisions, then deadlines or one kind of tracker at a time. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable fun OpsScreen(vm: PlannerController, state: AppState, navigate: (String) -> Unit) {
+/**
+ * The Ops home: sync status and decisions, then one view at a time: Deadlines (every open entry by when its date falls)
+ * or one kind of tracker. [startFilter] picks the first view (a kind's name, "Deadlines" or "More").
+ */
+@Composable fun OpsScreen(vm: PlannerController, state: AppState, navigate: (String) -> Unit, startFilter: String? = null) {
     val ops = vm.ops
     val sync = opsSyncState(vm)
     val data = state.data
     val today = vm.repository.today()
     val items = remember(data.opsTables, data.opsRows, today) { OpsView.items(data, today) }
     val kinds = remember(data.opsTables) { OpsModel.kindsPresent(data.opsTables) }
-    var savedFilter by rememberSaveable { mutableStateOf(DEADLINES) }
-    val filter = savedFilter.takeIf { it == DEADLINES || it == MORE || kinds.any { kind -> kind.name == it } } ?: DEADLINES
+    var savedFilter by rememberSaveable { mutableStateOf(startFilter ?: OPS_DEADLINES) }
+    val filter = savedFilter.takeIf { it == OPS_DEADLINES || it == OPS_MORE || kinds.any { kind -> kind.name == it } } ?: OPS_DEADLINES
     var adding by remember { mutableStateOf<OpsTable?>(null) }
     val linked = state.preferences.opsSpreadsheets
     Page {
         if (ops != null && sync != null) {
-            OpsSyncStatus(sync, linked.isNotEmpty(), refresh = { ops.refresh() }) { navigate(OPS_SETTINGS) }
+            if (linked.isNotEmpty() || data.opsTables.isNotEmpty())
+                OpsSyncBar(sync, linked.isNotEmpty(), refresh = { ops.refresh() }) { navigate(OPS_SETTINGS) }
             sync.holds.forEach { (spreadsheetId, hold) ->
                 QuietCard {
                     CategoryHeading(ActivityCategory.OPS, "Sync paused")
@@ -71,8 +90,8 @@ private const val PAGE_ROWS = 60
                 TextButton(onClick = { ops.dismissConflicts() }, contentPadding = PaddingValues(0.dp)) { Text("Dismiss") }
             }
             if (linked.isEmpty() && data.opsTables.isEmpty()) EmptyState("Keep your trackers in one place",
-                "Ops shows the PhD positions, jobs and competitions you track in Google Sheets. Shortlisted entries and the ones " +
-                    "you are applying to reach Today and Calendar. Edit here or in the sheet; both stay the same.",
+                "Ops shows the PhD positions, jobs and competitions you track in Google Sheets, sorted by their deadlines. " +
+                    "Edit here or in the sheet; both stay the same.",
                 "Set up Google Sheets") { navigate(OPS_SETTINGS) }
             else if (sync.phase == OpsSyncPhase.SIGNED_OUT) EmptyState("Connect Google Sheets",
                 "Ops is paused until your Google account is connected." + if (data.opsRows.isNotEmpty()) " Entries below are from the last sync." else "",
@@ -82,30 +101,36 @@ private const val PAGE_ROWS = 60
         }
         if (data.opsTables.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val options = listOf(DEADLINES to DEADLINES) + kinds.map { it.name to it.label } + listOf(MORE to MORE)
+                val options = listOf(OPS_DEADLINES to OPS_DEADLINES) + kinds.map { it.name to it.label } + listOf(OPS_MORE to OPS_MORE)
                 options.forEach { (key, label) ->
                     FilterChip(filter == key, { savedFilter = key }, label = { Text(label) },
                         modifier = Modifier.semantics { contentDescription = "Ops filter: $label" })
                 }
             }
             when (filter) {
-                DEADLINES -> {
+                OPS_DEADLINES -> {
                     val groups = remember(items, today) { OpsModel.deadlines(items, today) }
-                    if (groups.isEmpty()) EmptyState("No deadlines to watch",
-                        "Entries you shortlist or start applying to appear here with their deadlines. Open an entry and change its status to track it.")
-                    groups.forEach { (window, rows) ->
-                        SectionTitle(window.label)
-                        OpsRows(rows, today, deadlines = true) { navigate("ops:$it") }
+                    val overview = remember(items, today) { OpsModel.overview(items, today) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SummaryMetric("This week", overview.thisWeek.toString(), ActivityCategory.DEADLINE, Modifier.weight(1f))
+                        SummaryMetric("Applying", overview.applying.toString(), ActivityCategory.OPS, Modifier.weight(1f))
+                        SummaryMetric("Shortlisted", overview.shortlisted.toString(), ActivityCategory.OPS, Modifier.weight(1f))
                     }
+                    if (groups.isEmpty()) EmptyState("Nothing due ahead",
+                        "Open entries with a deadline, an opening date or a next action ahead appear here, soonest first.")
+                    groups.forEach { group -> OpsGroupBlock(group, today, deadlines = true, showKind = kinds.size > 1) { navigate("ops:$it") } }
                 }
-                MORE -> {
+                OPS_MORE -> {
                     val tables = OpsModel.moreTables(data.opsTables)
                     if (tables.isEmpty()) EmptyState("No other tabs", "Logs, reference lists and tabs Ops doesn't recognise appear here.")
-                    else QuietCard {
-                        tables.forEach { table ->
+                    else OpsCard {
+                        tables.forEachIndexed { index, table ->
+                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                             val count = data.opsRows.count { it.tableId == table.id }
-                            ItemRow(table.title, "${table.spreadsheetTitle} · ${OpsView.kind(table).label} · ${if (count == 1) "1 row" else "$count rows"}",
-                                category = ActivityCategory.OPS) { navigate("ops-tab:${table.id}") }
+                            Box(Modifier.padding(horizontal = 14.dp)) {
+                                ItemRow(table.title, "${table.spreadsheetTitle} · ${OpsView.kind(table).label} · ${OpsModel.entries(count)}",
+                                    category = ActivityCategory.OPS) { navigate("ops-tab:${table.id}") }
+                            }
                         }
                     }
                 }
@@ -116,51 +141,191 @@ private const val PAGE_ROWS = 60
     adding?.let { table -> OpsEntryEditor(vm, state, table, null) { adding = null } }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun OpsSyncStatus(sync: OpsSyncState, hasLinks: Boolean, refresh: () -> Unit, settings: () -> Unit) {
+/** One line: how sync stands, with Sync now and the sheets settings as icons. */
+@Composable private fun OpsSyncBar(sync: OpsSyncState, hasLinks: Boolean, refresh: () -> Unit, settings: () -> Unit) {
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
-    val error = sync.phase == OpsSyncPhase.ERROR
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(OpsModel.syncLine(sync.phase, sync.account, sync.message, sync.lastSynced, now), style = MaterialTheme.typography.bodyMedium,
-            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (hasLinks && sync.phase != OpsSyncPhase.SIGNED_OUT && sync.phase != OpsSyncPhase.SYNCING) TextButton(onClick = refresh) { Text("Sync now") }
-            TextButton(onClick = settings) { Text("Manage sheets") }
+    val colors = MaterialTheme.colorScheme
+    val accent = activityPalette(ActivityCategory.OPS, colors).accent
+    val (icon, tint) = when (sync.phase) {
+        OpsSyncPhase.ERROR -> Icons.Outlined.ErrorOutline to colors.error
+        OpsSyncPhase.PAUSED -> Icons.Outlined.PauseCircle to colors.error
+        OpsSyncPhase.SIGNED_OUT -> Icons.Outlined.CloudOff to colors.onSurfaceVariant
+        OpsSyncPhase.SYNCING -> Icons.Outlined.Sync to accent
+        else -> Icons.Outlined.CloudDone to accent
+    }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f))) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp), tint = tint)
+            Spacer(Modifier.width(10.dp))
+            Text(OpsModel.syncLine(sync.phase, sync.account, sync.message, sync.lastSynced, now), Modifier.weight(1f).padding(vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium, color = if (sync.phase == OpsSyncPhase.ERROR) colors.error else colors.onSurfaceVariant,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (hasLinks && sync.phase != OpsSyncPhase.SIGNED_OUT && sync.phase != OpsSyncPhase.SYNCING)
+                IconButton(onClick = refresh) { Icon(Icons.Outlined.Refresh, "Sync now", tint = colors.onSurfaceVariant) }
+            IconButton(onClick = settings) { Icon(Icons.Outlined.Settings, "Manage sheets", tint = colors.onSurfaceVariant) }
         }
     }
 }
 
-/** One kind of tracker, such as PhD: stage filter, search, then each of its tabs with an Add entry action. */
+/** The quiet bordered surface that holds a run of rows. */
+@Composable private fun OpsCard(content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f))) { Column(content = content) }
+}
+
+@Composable private fun toneColor(tone: OpsModel.Tone): Color {
+    val colors = MaterialTheme.colorScheme
+    return when (tone) {
+        OpsModel.Tone.URGENT -> activityPalette(ActivityCategory.DEADLINE, colors).accent
+        OpsModel.Tone.SOON -> activityPalette(ActivityCategory.OPS, colors).accent
+        OpsModel.Tone.LATER -> colors.onSurfaceVariant
+        OpsModel.Tone.QUIET -> colors.outline
+    }
+}
+
+/** How soon a row's date is, for its tile and trailing text. */
+private fun rowTone(date: OpsDate?, today: LocalDate): OpsModel.Tone {
+    if (date == null || date.passed(today)) return OpsModel.Tone.QUIET
+    val days = ChronoUnit.DAYS.between(today, if (date.exact) date.start else date.end)
+    return when { days < 7 -> OpsModel.Tone.URGENT; days < 21 -> OpsModel.Tone.SOON; else -> OpsModel.Tone.LATER }
+}
+
+/** A group: its heading with a count, then its rows in one card. Later groups start folded to [GROUP_ROWS]. */
+@Composable private fun OpsGroupBlock(group: OpsModel.Group, today: LocalDate, deadlines: Boolean, showKind: Boolean, open: (String) -> Unit) {
+    val folded = group.tone == OpsModel.Tone.LATER || group.tone == OpsModel.Tone.QUIET
+    var limit by rememberSaveable(group.label, group.items.size) { mutableIntStateOf(if (folded) GROUP_ROWS else Int.MAX_VALUE) }
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(8.dp).background(toneColor(group.tone), CircleShape))
+            Text(group.label, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(group.items.size.toString(), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant,
+                modifier = Modifier.semantics { contentDescription = OpsModel.entries(group.items.size) })
+        }
+        OpsCard {
+            group.items.take(limit).forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(Modifier.padding(start = 78.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
+                OpsEntryRow(item, today, deadlines, showKind) { open(item.row.id) }
+            }
+            if (group.items.size > limit) {
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
+                TextButton(onClick = { limit = Int.MAX_VALUE }, Modifier.fillMaxWidth()) { Text("Show all ${group.items.size}") }
+            }
+        }
+    }
+}
+
+/** A row's date: the day over the month, or a span's name over its year, tinted by how soon it is. */
+@Composable private fun OpsDateTile(date: OpsDate?, tone: OpsModel.Tone) {
+    val colors = MaterialTheme.colorScheme
+    val (top, bottom) = OpsModel.tile(date)
+    val accent = toneColor(tone)
+    val fill = when (tone) {
+        OpsModel.Tone.URGENT -> activityPalette(ActivityCategory.DEADLINE, colors).badge
+        OpsModel.Tone.SOON -> activityPalette(ActivityCategory.OPS, colors).badge
+        else -> colors.surfaceVariant.copy(alpha = 0.55f)
+    }
+    val text = if (tone == OpsModel.Tone.URGENT || tone == OpsModel.Tone.SOON) accent else if (tone == OpsModel.Tone.QUIET) colors.onSurfaceVariant else colors.onSurface
+    Surface(Modifier.width(52.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp), color = fill) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center) {
+            val exact = date?.exact == true
+            Text(top, style = if (exact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold, color = text, textAlign = TextAlign.Center, maxLines = 2,
+                lineHeight = if (exact) 24.sp else 15.sp)
+            if (bottom.isNotEmpty()) Text(bottom, style = MaterialTheme.typography.labelSmall, color = if (exact) text else colors.onSurfaceVariant,
+                letterSpacing = 0.6.sp, maxLines = 1)
+        }
+    }
+}
+
+/** One entry: date tile, then title, organisation and a quiet status line; how far off the date is on the right. */
+@Composable private fun OpsEntryRow(item: OpsItem, today: LocalDate, deadlines: Boolean, showKind: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val key = OpsModel.rowDate(item, today, deadlines)
+    val tone = rowTone(key?.date, today)
+    val meta = listOfNotNull(
+        item.nextAction.trim().ifBlank { null }?.takeIf { key?.role == OpsDateRole.NEXT_ACTION }?.let { "Next: $it" },
+        OpsModel.meta(item, showKind).ifBlank { null },
+        "Not in the sheet yet".takeIf { item.row.unsynced }).joinToString(" · ")
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open entry", onClick = onClick).heightIn(min = 72.dp)
+        .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OpsDateTile(key?.date, tone)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (item.subtitle.isNotBlank()) Text(item.subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val relative = key?.date?.let { OpsModel.relative(it, today) } ?: item.deadlineText.trim().takeIf { it.isNotEmpty() && it.length <= 12 }
+            relative?.let { Text(it, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                color = if (tone == OpsModel.Tone.QUIET || tone == OpsModel.Tone.LATER) colors.onSurfaceVariant else toneColor(tone)) }
+            key?.role?.takeIf { it != OpsDateRole.DEADLINE }?.let { Text(it.label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) }
+        }
+    }
+}
+
+/** One kind of tracker, such as PhD: stage filter and search, then each of its tabs month by month. */
 @Composable private fun OpsKindList(state: AppState, kind: OpsKind, items: List<OpsItem>, today: LocalDate, editable: Boolean,
     navigate: (String) -> Unit, add: (OpsTable) -> Unit) {
     var stage by rememberSaveable(kind) { mutableStateOf(OpsModel.StageFilter.ALL) }
     var query by rememberSaveable(kind) { mutableStateOf("") }
     val tables = state.data.opsTables.filter { OpsView.kind(it) == kind }.sortedWith(compareBy({ it.spreadsheetTitle }, { it.position }))
-    OpsFilters(stage, { stage = it }, query) { query = it }
+    val kindItems = items.filter { it.kind == kind }
+    OpsFilters(OpsModel.stageFilters(kindItems), stage, { stage = it }, query) { query = it }
     tables.forEach { table ->
-        SectionTitle(table.title, if (editable && table.headers.any { it !in table.readOnly }) "Add entry" else null) { add(table) }
-        if (tables.size > 1 || table.title != table.spreadsheetTitle) Text(table.spreadsheetTitle, style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val tableItems = items.filter { it.table.id == table.id }
-        val rows = remember(tableItems, stage, query, today) { OpsModel.filter(tableItems, stage, query, today) }
-        if (rows.isEmpty()) Text(if (tableItems.isEmpty()) "No entries yet." else "No entries match.", style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else OpsRows(rows, today) { navigate("ops:$it") }
+        val tableItems = kindItems.filter { it.table.id == table.id }
+        OpsTableHeading(table, tableItems.size, editable && table.headers.any { it !in table.readOnly }) { add(table) }
+        OpsTableRows(tableItems, stage, query, today, navigate)
     }
 }
 
-@Composable private fun OpsFilters(stage: OpsModel.StageFilter, setStage: (OpsModel.StageFilter) -> Unit, query: String, setQuery: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OpsModel.StageFilter.entries.forEach { option ->
-            FilterChip(stage == option, { setStage(option) }, label = { Text(option.label) },
-                modifier = Modifier.semantics { contentDescription = "Stage: ${option.label}" })
+@Composable private fun OpsTableHeading(table: OpsTable, count: Int, canAdd: Boolean, add: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(table.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text("${table.spreadsheetTitle} · ${OpsModel.entries(count)}", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (canAdd) FilledTonalButton(onClick = add, contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Add")
         }
     }
-    OutlinedTextField(query, setQuery, Modifier.fillMaxWidth(), label = { Text("Search") }, singleLine = true,
+}
+
+/** A tab's entries after the filters, in month groups; a quiet line when there are none. */
+@Composable private fun OpsTableRows(items: List<OpsItem>, stage: OpsModel.StageFilter, query: String, today: LocalDate, navigate: (String) -> Unit) {
+    val groups = remember(items, stage, query, today) {
+        OpsModel.listGroups(items.filter { it.stage in stage.stages && OpsModel.matches(it, query) }, today)
+    }
+    if (groups.isEmpty()) Text(if (items.isEmpty()) "No entries yet." else "No entries match.", style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    groups.forEach { group -> OpsGroupBlock(group, today, deadlines = false, showKind = false) { navigate("ops:$it") } }
+}
+
+@Composable private fun OpsFilters(stages: List<Pair<OpsModel.StageFilter, Int>>, stage: OpsModel.StageFilter,
+    setStage: (OpsModel.StageFilter) -> Unit, query: String, setQuery: (String) -> Unit) {
+    // A stage that no longer has entries can't stay selected, or the list would look empty for no visible reason.
+    LaunchedEffect(stages, stage) { if (stage != OpsModel.StageFilter.ALL && stages.none { it.first == stage }) setStage(OpsModel.StageFilter.ALL) }
+    if (stages.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        stages.forEach { (option, count) ->
+            FilterChip(stage == option, { setStage(option) }, label = { Text("${option.label} $count") },
+                modifier = Modifier.semantics { contentDescription = "Stage: ${option.label}, ${OpsModel.entries(count)}" })
+        }
+    }
+    OutlinedTextField(query, setQuery, Modifier.fillMaxWidth(), placeholder = { Text("Search title, place or notes") }, singleLine = true,
         shape = MaterialTheme.shapes.small, leadingIcon = { Icon(Icons.Outlined.Search, null) })
 }
 
-/** One linked tab in full: every row, with the same filters and Add entry. */
+/** One linked tab in full: every row, with the same filters and Add. */
 @Composable fun OpsTabScreen(vm: PlannerController, state: AppState, tableId: String, navigate: (String) -> Unit, back: () -> Unit) {
     val data = state.data
     val table = data.opsTables.find { it.id == tableId }
@@ -176,85 +341,39 @@ private const val PAGE_ROWS = 60
         val kind = OpsView.kind(table)
         val items = remember(table, data.opsRows, today) { data.opsRows.filter { it.tableId == table.id }.map { OpsView.item(table, it, today) } }
         CategoryBadge(ActivityCategory.OPS, kind.label)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(table.title, style = MaterialTheme.typography.headlineSmall)
-            Text("${table.spreadsheetTitle} · ${if (items.size == 1) "1 entry" else "${items.size} entries"}", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        val hasStatus = OpsView.columns(table).status != null
-        if (hasStatus) OpsFilters(stage, { stage = it }, query) { query = it }
-        else OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search") }, singleLine = true,
-            shape = MaterialTheme.shapes.small, leadingIcon = { Icon(Icons.Outlined.Search, null) })
-        SectionTitle("Entries", if (vm.ops != null && table.headers.any { it !in table.readOnly }) "Add entry" else null) { adding = true }
-        val rows = remember(items, stage, query, today) { OpsModel.filter(items, if (hasStatus) stage else OpsModel.StageFilter.ALL, query, today) }
-        if (rows.isEmpty()) Text(if (items.isEmpty()) "No entries yet." else "No entries match.", style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else OpsRows(rows, today) { navigate("ops:$it") }
+        OpsFilters(OpsModel.stageFilters(items), stage, { stage = it }, query) { query = it }
+        OpsTableHeading(table, items.size, vm.ops != null && table.headers.any { it !in table.readOnly }) { adding = true }
+        OpsTableRows(items, stage, query, today, navigate)
     }
     if (adding && table != null) OpsEntryEditor(vm, state, table, null) { adding = false }
 }
 
-/** Entries as quiet rows: deadline first, then the title, organisation and small status badges. */
-@Composable private fun OpsRows(items: List<OpsItem>, today: LocalDate, deadlines: Boolean = false, open: (String) -> Unit) {
-    var limit by rememberSaveable(items.size) { mutableIntStateOf(PAGE_ROWS) }
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f))) {
-        Column {
-            items.take(limit).forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-                OpsRowItem(item, today, deadlines) { open(item.row.id) }
-            }
-            if (items.size > limit) TextButton(onClick = { limit = items.size }, Modifier.padding(horizontal = 8.dp)) {
-                Text("Show all ${items.size}")
-            }
+/** Label over value, for the entry page's cards. */
+@Composable private fun Fact(label: String, value: String, trailing: String? = null, trailingColor: Color = Color.Unspecified) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodyLarge)
+        }
+        trailing?.let { Text(it, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+            color = if (trailingColor == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else trailingColor) }
+    }
+}
+
+/** A titled card of facts separated by hairlines. */
+@Composable private fun FactCard(title: String?, facts: List<@Composable () -> Unit>) {
+    if (facts.isEmpty()) return
+    QuietCard {
+        title?.let { Text(it, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        facts.forEachIndexed { index, fact ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            fact()
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun OpsRowItem(item: OpsItem, today: LocalDate, deadlines: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val accent = activityPalette(ActivityCategory.OPS, colors).accent
-    val label = if (deadlines) OpsModel.keyLabel(item, today)?.let { if (OpsModel.keyIsNextAction(item, today)) "$it · Next action" else it }
-        else OpsModel.deadlineLabel(item, today)
-    val soon = (if (deadlines) OpsModel.keyDate(item, today) else item.deadline)?.let { ChronoUnit.DAYS.between(today, it) in 0..6 } == true
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            label?.let { Text(it, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                color = if (soon) accent else colors.onSurfaceVariant) }
-            Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            if (item.subtitle.isNotBlank()) Text(item.subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            val priorityHeader = OpsView.columns(item.table).priority
-            val badges = listOfNotNull(item.status.ifBlank { null },
-                item.priority.ifBlank { null }?.let { "${OpsModel.priorityName(priorityHeader)} · $it" },
-                "Not in the sheet yet".takeIf { item.row.unsynced })
-            if (deadlines || badges.isNotEmpty()) FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (deadlines) CategoryBadge(ActivityCategory.OPS, item.kind.label)
-                badges.forEach { OpsBadge(it) }
-            }
-        }
-        Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
-    }
-}
-
-@Composable private fun OpsBadge(text: String) {
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.extraSmall) {
-        Text(text, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable private fun Fact(label: String, value: String) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-/** One entry: key facts, its link and status, notes, then every other column. */
+/** One entry: title, its dates, where it stands, notes, then every other column. */
 @Composable fun OpsEntryScreen(vm: PlannerController, state: AppState, rowId: String, back: () -> Unit) {
     val data = state.data
     val row = data.opsRows.find { it.id == rowId }
@@ -271,9 +390,11 @@ private const val PAGE_ROWS = 60
         }
         val item = OpsView.item(table, row, today)
         val c = OpsView.columns(table)
+        val rows = data.opsRows
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CategoryBadge(ActivityCategory.OPS, item.kind.label)
-            Text(table.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(table.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(item.title, style = MaterialTheme.typography.headlineSmall)
@@ -282,52 +403,66 @@ private const val PAGE_ROWS = 60
         }
         if (row.unsynced) Text("Not in the sheet yet · it is added at the next sync.", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (editable) TextButton(onClick = { editing = true }, contentPadding = PaddingValues(0.dp)) { Text("Edit entry") }
-        QuietCard {
-            c.deadline?.let { header ->
-                val deadline = item.deadline
-                val value = when {
-                    deadline != null -> {
-                        val days = ChronoUnit.DAYS.between(today, deadline)
-                        "${DisplayDates.format(deadline)} · ${when { days < 0 -> "passed"; days == 0L -> "today"; days == 1L -> "tomorrow"; else -> "$days days left" }}"
-                    }
-                    else -> item.deadlineText.ifBlank { "Not set" }
-                }
-                Fact(header, value)
+        if (editable || item.link != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editable) FilledTonalButton(onClick = { editing = true }, Modifier.weight(1f)) {
+                Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Edit")
             }
-            c.status?.let { header -> OpsStatusControl(vm, table, row, header, editable) }
-            listOfNotNull(c.priority, c.funding, c.pay).forEach { header -> row[header].ifBlank { null }?.let { Fact(header, it) } }
-            if (item.nextAction.isNotBlank() || item.nextActionDate != null) Fact(c.nextAction ?: c.nextActionDate ?: "Next action",
-                listOfNotNull(item.nextAction.ifBlank { null }, item.nextActionDate?.let { DisplayDates.format(it) }).joinToString(" · "))
             item.link?.let { link ->
-                OutlinedButton(onClick = { runCatching { uri.openUri(link) } }, Modifier.fillMaxWidth()) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Open link")
+                OutlinedButton(onClick = { runCatching { uri.openUri(link) } }, Modifier.weight(1f)) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Open link")
                 }
             }
         }
-        c.notes?.let { header ->
-            SectionTitle(header)
-            Text(row[header].ifBlank { "No notes yet." }, style = MaterialTheme.typography.bodyLarge,
-                color = if (row[header].isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+        val dateFacts = buildList<@Composable () -> Unit> {
+            fun add(header: String?, date: OpsDate?, raw: String) {
+                if (header == null || raw.isBlank()) return
+                add {
+                    if (date == null) Fact(header, raw)
+                    else {
+                        val tone = rowTone(date, today)
+                        Fact(header, if (date.exact) DisplayDates.format(date.start) else date.label ?: raw, OpsModel.relative(date, today),
+                            if (tone == OpsModel.Tone.URGENT || tone == OpsModel.Tone.SOON) toneColor(tone) else Color.Unspecified)
+                    }
+                }
+            }
+            c.deadline?.let { header -> if (row[header].isBlank()) add { Fact(header, "Not set") } else add(header, item.due, row[header]) }
+            add(c.opens, item.opens, row[c.opens])
+            add(c.start, item.starts, row[c.start])
+            if (item.nextAction.isNotBlank() || item.nextActionDate != null) add {
+                val date = item.nextActionDate
+                Fact(c.nextAction ?: c.nextActionDate ?: "Next action",
+                    listOfNotNull(item.nextAction.ifBlank { null }, date?.let { DisplayDates.format(it) }).joinToString(" · "),
+                    date?.let { OpsModel.daysText(ChronoUnit.DAYS.between(today, it)) })
+            }
         }
-        val shown = setOfNotNull(c.title, c.organisation, c.country, c.deadline, c.status, c.priority, c.funding, c.pay,
+        FactCard("Dates", dateFacts)
+        val standing = buildList<@Composable () -> Unit> {
+            c.status?.let { header -> add { OpsStatusControl(vm, table, row, header, editable) } }
+            c.external?.let { header -> row[header].ifBlank { null }?.let { add { Fact(header, it) } } }
+            listOfNotNull(c.priority, c.funding, c.pay).forEach { header -> row[header].ifBlank { null }?.let { add { Fact(header, it) } } }
+        }
+        FactCard("Status", standing)
+        c.notes?.let { header ->
+            QuietCard {
+                Text(header, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(row[header].ifBlank { "No notes yet." }, style = MaterialTheme.typography.bodyLarge,
+                    color = if (row[header].isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        val shown = setOfNotNull(c.title, c.deadline, c.opens, c.start, c.status, c.external, c.priority, c.funding, c.pay,
             c.nextAction, c.nextActionDate, c.notes)
         val others = table.headers.filter { it !in shown }
         val filled = others.filter { row[it].isNotBlank() }
-        val subtitleHeaders = listOfNotNull(c.organisation, c.country).filter { row[it].isNotBlank() }
-        if (filled.isNotEmpty() || subtitleHeaders.isNotEmpty()) {
-            SectionTitle("All details")
-            QuietCard {
-                (subtitleHeaders + filled).forEach { header ->
-                    Fact(if (header in table.readOnly) "$header · calculated in the sheet" else header, row[header])
-                }
-                val empty = others.size - filled.size
-                if (empty > 0) Text(if (empty == 1) "1 field is empty." else "$empty fields are empty.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        if (filled.isNotEmpty()) {
+            val facts = filled.map { header -> @Composable {
+                Fact(if (header in table.readOnly) "$header · calculated in the sheet" else header, OpsModel.displayValue(table, header, row[header], rows))
+            } }
+            FactCard("All details", facts)
         }
+        val empty = others.size - filled.size
+        if (empty > 0) Text(if (empty == 1) "1 more field is empty." else "$empty more fields are empty.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (editable) TextButton(onClick = { deleting = true }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
             Text("Delete entry")
         }
@@ -458,26 +593,27 @@ private const val PAGE_ROWS = 60
         dismissButton = { TextButton(onClick = { unlinking = null }) { Text("Cancel") } }) }
 }
 
-/** Today: up to three Ops deadlines or next actions in the coming week. Nothing when there are none. */
+
+/** Today: up to three Ops dates in the coming week, soonest first, with the ones you track first on a shared day. */
 @Composable fun OpsTodayCard(data: Snapshot, today: LocalDate, navigate: (String) -> Unit) {
-    val upcoming = remember(data.opsTables, data.opsRows, today) { OpsView.upcoming(data, today, 7) }
+    val upcoming = remember(data.opsTables, data.opsRows, today) { OpsView.dueSoon(data, today, 7) }
     if (upcoming.isEmpty()) return
     val colors = MaterialTheme.colorScheme
-    val accent = activityPalette(ActivityCategory.OPS, colors).accent
     QuietCard {
         CategoryHeading(ActivityCategory.OPS, "Ops deadlines")
         Column {
-            upcoming.take(3).forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider(color = colors.outlineVariant)
-                Row(Modifier.fillMaxWidth().clickable { navigate("ops:${item.row.id}") }.heightIn(min = 56.dp).padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            upcoming.take(3).forEachIndexed { index, (item, key) ->
+                if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
+                val tone = rowTone(key.date, today)
+                Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open entry") { navigate("ops:${item.row.id}") }.heightIn(min = 64.dp)
+                    .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OpsDateTile(key.date, tone)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val label = OpsModel.keyLabel(item, today).orEmpty()
-                        Text(if (OpsModel.keyIsNextAction(item, today)) "$label · Next action" else label,
-                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = accent)
-                        Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(key.role.label.takeIf { key.role != OpsDateRole.DEADLINE } ?: item.kind.label, item.subtitle.ifBlank { null })
+                            .joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
+                    Text(OpsModel.relative(key.date, today), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = toneColor(tone))
                 }
             }
         }

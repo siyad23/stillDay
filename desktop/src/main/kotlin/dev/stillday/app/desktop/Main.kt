@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -21,6 +22,7 @@ import androidx.compose.ui.window.*
 import androidx.compose.ui.awt.ComposeWindow
 import dev.stillday.app.data.plannerJson
 import dev.stillday.app.ui.LocalPlatformServices
+import dev.stillday.app.ui.LocalWindowFrameTint
 import dev.stillday.app.ui.PlannerApp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -109,7 +111,13 @@ fun main(args: Array<String>) {
                 snapshotFlow { windowState.size to windowState.position }.debounce(1000).collect { saveWindow(storage, windowState) }
             }
             val services = remember { DesktopPlatformServices(controller, drive, back, app.lan, app.updater, ::quit) { frame } }
-            CompositionLocalProvider(LocalPlatformServices provides services) {
+            val composeWindow = window
+            val tintFrame = remember(composeWindow) {
+                { background: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color ->
+                    Win32Window.tintFrame(composeWindow, background.toArgb(), content.toArgb())
+                }
+            }
+            CompositionLocalProvider(LocalPlatformServices provides services, LocalWindowFrameTint provides tintFrame) {
                 Box(Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                     if (event.button == PointerButton.Back && back.back()) event.changes.forEach { it.consume() }
                 }) {

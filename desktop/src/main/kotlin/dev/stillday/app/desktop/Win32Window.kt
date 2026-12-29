@@ -10,14 +10,19 @@ import com.sun.jna.platform.win32.WinDef.LRESULT
 import com.sun.jna.platform.win32.WinDef.RECT
 import com.sun.jna.platform.win32.WinDef.WPARAM
 import com.sun.jna.platform.win32.WinUser
+import com.sun.jna.ptr.IntByReference
 import com.sun.jna.win32.StdCallLibrary
 import com.sun.jna.win32.W32APIOptions
 import java.awt.Frame
 import java.awt.Window
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.util.WeakHashMap
 
 /**
  * Native touches for the main window on Windows: the maximize button is removed, any attempt to maximize is undone, and
- * resizing keeps the phone shape through WM_SIZING (smooth, unlike correcting the size after the fact).
+ * resizing keeps the phone shape through WM_SIZING (smooth, unlike correcting the size after the fact). The title bar is
+ * painted in the app theme's colours.
  */
 object Win32Window {
     private const val GWL_STYLE = -16
@@ -28,6 +33,10 @@ object Win32Window {
     private const val WM_GETMINMAXINFO = 0x0024
     private const val SC_MAXIMIZE = 0xF030
     private const val SWP_FLAGS = 0x0001 or 0x0002 or 0x0004 or 0x0010 or 0x0020 // NOSIZE NOMOVE NOZORDER NOACTIVATE FRAMECHANGED
+    private const val DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+    private const val DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19
+    private const val DWMWA_CAPTION_COLOR = 35
+    private const val DWMWA_TEXT_COLOR = 36
 
     @Suppress("FunctionName")
     private interface User32Ext : StdCallLibrary {
@@ -35,6 +44,19 @@ object Win32Window {
         fun CallWindowProcW(previous: Pointer, hWnd: HWND, msg: Int, wParam: WPARAM, lParam: LPARAM): LRESULT
         fun GetDpiForWindow(hWnd: HWND): Int
     }
+
+    @Suppress("FunctionName")
+    private interface Dwmapi : StdCallLibrary {
+        fun DwmSetWindowAttribute(hWnd: HWND, attribute: Int, value: IntByReference, size: Int): Int
+    }
+
+    private val dwmapi: Dwmapi? by lazy {
+        if (!Platform.isWindows()) null else runCatching { Native.load("dwmapi", Dwmapi::class.java) }.getOrNull()
+    }
+
+    /** The title bar colours last asked for, per window, so they can be applied again once the window is shown. */
+    private data class FrameColors(val backgroundArgb: Int, val textArgb: Int)
+    private val frameColors = WeakHashMap<Window, FrameColors>()
 
     private val user32Ext: User32Ext? by lazy {
         if (!Platform.isWindows()) null else runCatching { Native.load("user32", User32Ext::class.java, W32APIOptions.UNICODE_OPTIONS) }.getOrNull()
@@ -52,9 +74,54 @@ object Win32Window {
             User32.INSTANCE.SetWindowPos(hwnd, null, 0, 0, 0, 0, SWP_FLAGS)
             subclass(hwnd)
         }
+        // A window started hidden (in the tray) has no native frame yet: paint the title bar when it first appears.
+        window.addComponentListener(object : ComponentAdapter() {
+            override fun componentShown(e: ComponentEvent) { applyFrameColors(window) }
+        })
+        applyFrameColors(window)
         if (window is Frame) window.addWindowStateListener { event ->
             if (event.newState and Frame.MAXIMIZED_BOTH != 0) window.extendedState = event.newState and Frame.MAXIMIZED_BOTH.inv()
         }
+    }
+
+    /**
+     * Paints the title bar of [window] to match the app: [backgroundArgb] for the bar and [textArgb] for its title. A dark
+     * background also switches the frame to dark mode, which turns the minimize and close buttons light. Windows 10 has
+     * no caption colour, so there the bar is the system's dark or light one. Does nothing off Windows.
+     */
+    fun tintFrame(window: Window, backgroundArgb: Int, textArgb: Int) {
+        if (!Platform.isWindows()) return
+        frameColors[window] = FrameColors(backgroundArgb, textArgb)
+        applyFrameColors(window)
+    }
+
+    private fun applyFrameColors(window: Window) {
+        val colors = frameColors[window] ?: return
+        val dwm = dwmapi ?: return
+        if (!window.isDisplayable) return
+        runCatching {
+            val hwnd = HWND(Native.getComponentPointer(window) ?: return)
+            val dark = IntByReference(if (isDark(colors.backgroundArgb)) 1 else 0)
+            if (dwm.DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, dark, 4) != 0)
+                dwm.DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, dark, 4)
+            dwm.DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, IntByReference(colorRef(colors.backgroundArgb)), 4)
+            dwm.DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, IntByReference(colorRef(colors.textArgb)), 4)
+            // The frame repaints on the next activation otherwise; this redraws it now, for a theme change while open.
+            User32.INSTANCE.SetWindowPos(hwnd, null, 0, 0, 0, 0, SWP_FLAGS)
+        }
+    }
+
+    /** Windows COLORREF, 0x00BBGGRR, from Compose/AWT ARGB. */
+    internal fun colorRef(argb: Int): Int =
+        ((argb shr 16) and 0xFF) or (((argb shr 8) and 0xFF) shl 8) or ((argb and 0xFF) shl 16)
+
+    /** Relative luminance under 0.5, the same split the app uses for light and dark system bars. */
+    internal fun isDark(argb: Int): Boolean {
+        fun channel(shift: Int): Double {
+            val c = ((argb shr shift) and 0xFF) / 255.0
+            return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) <= 0.5
     }
 
     private fun subclass(hwnd: HWND) {

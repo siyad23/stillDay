@@ -83,7 +83,7 @@ private fun stilldayTypography(Inter: FontFamily) = Typography(
         tertiaryContainer = base.surfaceVariant, onTertiaryContainer = base.onSurface,
         outline = base.onSurfaceVariant.copy(alpha = 0.65f),
         inverseSurface = base.onSurface, inverseOnSurface = base.background, inversePrimary = base.primary)
-    SystemBarsEffect(colors.background.luminance() > 0.5f)
+    SystemBarsEffect(colors.background, colors.onSurface)
     val inter = interFamily()
     val typography = remember(inter) { stilldayTypography(inter) }
     MaterialTheme(colorScheme = colors, typography = typography, shapes = Shapes(
@@ -93,5 +93,8 @@ private fun stilldayTypography(Inter: FontFamily) = Typography(
     ), content = content)
 }
 
-/** Matches the system bar icons to the app background where the platform has system bars. */
-@Composable expect fun SystemBarsEffect(lightBackground: Boolean)
+/**
+ * Matches the platform's window chrome to the theme: the system bar icons on Android, the title bar on Windows.
+ * [content] is the theme's text colour on [background].
+ */
+@Composable expect fun SystemBarsEffect(background: Color, content: Color)

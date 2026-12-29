@@ -93,6 +93,51 @@ class GoogleOAuthTest {
         assertTrue(error is DriveAuthException)
     }
 
+    private fun signInThroughFakeBrowser(purpose: OAuthPurpose, onUrl: (Map<String, String>) -> Unit = {}): Result<TokenGrant> {
+        val browser: (URI) -> Unit = { uri -> val q = query(uri.toString()); onUrl(q)
+            thread { OkHttpClient().newCall(Request.Builder().url("${q["redirect_uri"]}?state=${q["state"]}&code=c").build()).execute().close() } }
+        return runCatching { runBlocking { GoogleOAuth(client(), openBrowser = browser).signIn(timeoutMillis = 10_000, purpose = purpose) } }
+    }
+
+    @Test fun sheetsSignInAsksForTheSpreadsheetsScopeAndKeepsDriveUnchanged() {
+        val oauth = GoogleOAuth(client())
+        val sheets = query(oauth.authorizationUrl("http://127.0.0.1:5000/", "challenge", "state", null, OAuthPurpose.SHEETS))
+        assertEquals("https://www.googleapis.com/auth/spreadsheets openid email", sheets["scope"])
+        assertEquals("offline", sheets["access_type"]); assertEquals("consent", sheets["prompt"])
+        assertFalse(sheets.containsKey("login_hint"))
+        assertEquals("$DRIVE_SCOPE openid email", query(oauth.authorizationUrl("http://127.0.0.1:5000/", "c", "s", null))["scope"])
+        assertEquals(Callback.Failure("Google Sheets access was not granted."),
+            LoopbackCallback.parse("GET /?state=abc&error=access_denied HTTP/1.1", "abc", OAuthPurpose.SHEETS.deniedMessage))
+    }
+
+    @Test fun sheetsSignInReturnsTheGrantWhenTheScopeIsGranted() {
+        server.enqueue(MockResponse().setBody("""{"access_token":"at","expires_in":3600,"refresh_token":"rt",
+            "scope":"openid ${dev.stillday.app.ops.SHEETS_SCOPE} https://www.googleapis.com/auth/userinfo.email","id_token":"${idToken("me@example.com")}"}"""))
+        var scope = ""
+        val grant = signInThroughFakeBrowser(OAuthPurpose.SHEETS) { scope = it.getValue("scope") }.getOrThrow()
+        assertEquals("me@example.com", grant.account); assertEquals("rt", grant.refreshToken)
+        assertTrue(scope.startsWith(dev.stillday.app.ops.SHEETS_SCOPE))
+    }
+
+    @Test fun sheetsSignInWithoutTheSpreadsheetsScopeIsRefusedWithAnOpsError() {
+        // The user unticked the spreadsheets permission, or a Drive-only grant came back.
+        server.enqueue(MockResponse().setBody("""{"access_token":"at","refresh_token":"rt","scope":"openid email $DRIVE_SCOPE","id_token":"${idToken("a@b.c")}"}"""))
+        val error = signInThroughFakeBrowser(OAuthPurpose.SHEETS).exceptionOrNull()
+        assertTrue(error is dev.stillday.app.ops.OpsAuthException)
+        assertEquals("Stillday needs permission to edit your spreadsheets. Connect again and allow it.", error!!.message)
+    }
+
+    @Test fun revokedSheetsRefreshTokenAsksToConnectSheetsAgain() {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}"""))
+        val error = runCatching { runBlocking { GoogleOAuth(client()).refresh("old", OAuthPurpose.SHEETS) } }.exceptionOrNull()
+        assertTrue(error is dev.stillday.app.ops.OpsAuthException)
+        assertFalse(error is DriveAuthException)
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"invalid_client"}"""))
+        val client = runCatching { runBlocking { GoogleOAuth(client()).refresh("old", OAuthPurpose.SHEETS) } }.exceptionOrNull()
+        assertTrue(client is dev.stillday.app.ops.OpsAuthException)
+        assertTrue(client!!.message!!.contains("Desktop client"))
+    }
+
     @Test fun refreshTokensAreStoredEncrypted() {
         val file = kotlin.io.path.createTempFile().toFile()
         val xor = object : SecretCipher {

@@ -43,4 +43,38 @@ class PlannerNavigationTest {
         assertEquals("project:p", restored.back().route)
         assertEquals("class:o", restored.selectTab("University").route)
     }
+    @Test fun opsLinksOpenInTheOpsTabAndBackReturnsThroughIt() {
+        listOf("ops:row", "ops-tab:sheet:1", OPS_SETTINGS).forEach { route ->
+            val nav = PlannerNavigation.start(route)
+            assertEquals("Ops", nav.selectedTab)
+            assertEquals(route, nav.route)
+            assertEquals("Ops", nav.back().route)
+            assertEquals("Today", nav.back().back().route)
+        }
+        assertEquals("Ops", PlannerNavigation.start("Ops").route)
+        assertTrue(PlannerNavigation.isOpsRoute("ops:r") && PlannerNavigation.isOpsRoute("ops-tab:t") && !PlannerNavigation.isOpsRoute("project:p"))
+    }
+    @Test fun opsIsTheLastTabWithItsOwnHistory() {
+        assertEquals("Ops", PlannerNavigation.tabs.last())
+        val nav = PlannerNavigation().selectTab("Ops").navigate("ops-tab:t").navigate("ops:r").selectTab("Life")
+        assertEquals("ops:r", nav.selectTab("Ops").route)
+        assertEquals("Ops", nav.selectTab("Ops").selectTab("Ops").route)
+        assertEquals("ops-tab:t", nav.selectTab("Ops").back().route)
+    }
+    @Test fun aHistorySavedBeforeTheOpsTabExistedStillOpensIt() {
+        val old = Json.decodeFromString<PlannerNavigation>("""{"selectedTab":"Life","histories":{"Today":["Today"],"Life":["Life"]}}""")
+        val ops = old.selectTab("Ops")
+        assertEquals("Ops", ops.route)
+        assertEquals("ops:r", ops.navigate("ops:r").route)
+        assertEquals("Ops", ops.navigate("ops:r").back().route)
+    }
+    @Test fun tabLabelsShortenThenShrinkInsteadOfBeingCutOff() {
+        val width: (String) -> Float = { it.length * 10f }
+        assertEquals("University" to 1f, tabLabel("University", 100f, width))
+        assertEquals("Courses" to 1f, tabLabel("University", 80f, width))
+        assertEquals("Courses", tabLabel("University", 56f, width).first)
+        assertEquals(0.8f, tabLabel("University", 56f, width).second, 0.001f)
+        assertEquals("Projects", tabLabel("Projects", 64f, width).first)
+        assertEquals(0.6f, tabLabel("Projects", 10f, width).second, 0.001f)
+    }
 }

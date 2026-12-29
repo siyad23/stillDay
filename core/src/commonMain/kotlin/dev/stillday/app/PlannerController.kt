@@ -10,10 +10,11 @@ import kotlinx.coroutines.launch
 
 /**
  * What the screens use to read and change planner data. [scope] lives as long as the screens; [afterChange] is the
- * platform's follow-up work after records or settings change (Android: rescheduling reminders).
+ * platform's follow-up work after records or settings change (Android: rescheduling reminders). [ops] syncs linked
+ * Google spreadsheets; null where a platform has no Sheets connection (the studio build).
  */
 class PlannerController(val repository: PlannerRepository, val driveBackup: DriveSync, private val scope: CoroutineScope,
-    private val afterChange: suspend () -> Unit) {
+    val ops: dev.stillday.app.ops.OpsSync? = null, private val afterChange: suspend () -> Unit) {
     val state = repository.state
     private val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events = messages.asSharedFlow()

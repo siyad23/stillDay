@@ -51,7 +51,8 @@ val LocalDayClock = staticCompositionLocalOf<(() -> LocalDateTime)?> { null }
         } else today
     }
     TodayDashboard(now, data, glance, blocks, preferences.demoData,
-        openMeal = { day, slot -> open(Forms.mealOverride(vm, day, slot)) }, navigate = navigate) {
+        openMeal = { day, slot -> open(Forms.mealOverride(vm, day, slot)) }, navigate = navigate,
+        priorityExtras = { OpsTodayCard(data, day, navigate) }) {
         DriveBackupNotice(vm) { navigate("Settings") }
     }
 }

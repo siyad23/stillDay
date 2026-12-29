@@ -11,6 +11,10 @@ import kotlinx.serialization.json.Json
 class PlannerConverters {
     @TypeConverter fun topicIds(value: String): List<String> = Json.decodeFromString(value)
     @TypeConverter fun topicIds(value: List<String>): String = Json.encodeToString(value)
+    @TypeConverter fun cells(value: String): Map<String, String> = Json.decodeFromString(value)
+    @TypeConverter fun cells(value: Map<String, String>): String = Json.encodeToString(value)
+    @TypeConverter fun choices(value: String): Map<String, List<String>> = Json.decodeFromString(value)
+    @TypeConverter fun choices(value: Map<String, List<String>>): String = Json.encodeToString(value)
 }
 
 @Dao
@@ -37,6 +41,8 @@ abstract class PlannerDao : SnapshotStore {
     @Query("SELECT * FROM review_events") abstract suspend fun reviews(): List<ReviewEvent>
     @Query("SELECT * FROM study_plans") abstract suspend fun plans(): List<StudyPlanEntry>
     @Query("SELECT * FROM work_slot_assignments ORDER BY start") abstract suspend fun workSlots(): List<WorkSlotAssignment>
+    @Query("SELECT * FROM ops_tables ORDER BY spreadsheetId, position") abstract suspend fun opsTables(): List<OpsTable>
+    @Query("SELECT * FROM ops_rows ORDER BY tableId, position") abstract suspend fun opsRows(): List<OpsRow>
 
     @Upsert abstract suspend fun semesters(rows: List<Semester>)
     @Upsert abstract suspend fun courses(rows: List<Course>)
@@ -60,6 +66,8 @@ abstract class PlannerDao : SnapshotStore {
     @Upsert abstract suspend fun reviews(rows: List<ReviewEvent>)
     @Upsert abstract suspend fun plans(rows: List<StudyPlanEntry>)
     @Upsert abstract suspend fun workSlots(rows: List<WorkSlotAssignment>)
+    @Upsert abstract suspend fun opsTables(rows: List<OpsTable>)
+    @Upsert abstract suspend fun opsRows(rows: List<OpsRow>)
 
     @Query("DELETE FROM semesters") abstract suspend fun clearSemesters()
     @Query("DELETE FROM courses") abstract suspend fun clearCourses()
@@ -83,19 +91,22 @@ abstract class PlannerDao : SnapshotStore {
     @Query("DELETE FROM review_events") abstract suspend fun clearReviews()
     @Query("DELETE FROM study_plans") abstract suspend fun clearPlans()
     @Query("DELETE FROM work_slot_assignments") abstract suspend fun clearWorkSlots()
+    @Query("DELETE FROM ops_tables") abstract suspend fun clearOpsTables()
+    @Query("DELETE FROM ops_rows") abstract suspend fun clearOpsRows()
 
     @Transaction override suspend fun load(): Snapshot = Snapshot(semesters(), courses(), rules(), occurrences(), chapters(), topics(),
         periods(), assessments(), coverage(), assignments(), projects(), milestones(), todos(), experiments(), meals(),
-        mealOverrides(), travel(), routines(), routineOccurrences(), reviews(), plans(), workSlots())
+        mealOverrides(), travel(), routines(), routineOccurrences(), reviews(), plans(), workSlots(), opsTables(), opsRows())
 
     @Transaction override suspend fun replace(s: Snapshot) {
-        clearWorkSlots(); clearPlans(); clearReviews(); clearRoutineOccurrences(); clearRoutines(); clearTravel(); clearMealOverrides(); clearMeals()
+        clearOpsRows(); clearOpsTables(); clearWorkSlots(); clearPlans(); clearReviews(); clearRoutineOccurrences(); clearRoutines(); clearTravel(); clearMealOverrides(); clearMeals()
         clearExperiments(); clearTodos(); clearMilestones(); clearProjects(); clearAssignments(); clearCoverage(); clearAssessments()
         clearPeriods(); clearTopics(); clearChapters(); clearOccurrences(); clearRules(); clearCourses(); clearSemesters()
         semesters(s.semesters); courses(s.courses); rules(s.rules); occurrences(s.occurrences); chapters(s.chapters); topics(s.topics)
         periods(s.periods); assessments(s.assessments); coverage(s.coverage); assignments(s.assignments); projects(s.projects)
         milestones(s.milestones); todos(s.todos); experiments(s.experiments); meals(s.meals); mealOverrides(s.mealOverrides)
         travel(s.travel); routines(s.routines); routineOccurrences(s.routineOccurrences); reviews(s.reviews); plans(s.plans); workSlots(s.workSlots)
+        opsTables(s.opsTables); opsRows(s.opsRows)
     }
 
     /**
@@ -125,13 +136,16 @@ abstract class PlannerDao : SnapshotStore {
         if (previous.reviews != next.reviews) { clearReviews(); reviews(next.reviews) }
         if (previous.plans != next.plans) { clearPlans(); plans(next.plans) }
         if (previous.workSlots != next.workSlots) { clearWorkSlots(); workSlots(next.workSlots) }
+        if (previous.opsTables != next.opsTables) { clearOpsTables(); opsTables(next.opsTables) }
+        if (previous.opsRows != next.opsRows) { clearOpsRows(); opsRows(next.opsRows) }
     }
 }
 
 @Database(entities = [Semester::class, Course::class, ScheduleRule::class, Occurrence::class, Chapter::class, Topic::class,
     ExamPeriod::class, Assessment::class, AssessmentTopic::class, Assignment::class, Project::class, Milestone::class,
     Todo::class, Experiment::class, MealTemplate::class, MealOverride::class, TravelLeg::class, Routine::class,
-    RoutineOccurrence::class, ReviewEvent::class, StudyPlanEntry::class, WorkSlotAssignment::class], version = 10, exportSchema = true)
+    RoutineOccurrence::class, ReviewEvent::class, StudyPlanEntry::class, WorkSlotAssignment::class, OpsTable::class, OpsRow::class],
+    version = 11, exportSchema = true)
 @TypeConverters(PlannerConverters::class)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun planner(): PlannerDao
@@ -196,7 +210,15 @@ abstract class PlannerDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE assessments ADD COLUMN maximumMarks REAL DEFAULT NULL")
             }
         }
+        /** Ops: tabs and rows of linked Google spreadsheets. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `ops_tables` (`id` TEXT NOT NULL, `spreadsheetId` TEXT NOT NULL, `sheetId` INTEGER NOT NULL, `spreadsheetTitle` TEXT NOT NULL, `title` TEXT NOT NULL, `headers` TEXT NOT NULL, `choices` TEXT NOT NULL, `readOnly` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `ops_rows` (`id` TEXT NOT NULL, `tableId` TEXT NOT NULL, `cells` TEXT NOT NULL, `position` INTEGER NOT NULL, `unsynced` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ops_rows_tableId` ON `ops_rows` (`tableId`)")
+            }
+        }
         fun create(context: Context) = Room.databaseBuilder(context, PlannerDatabase::class.java, "stillday.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
     }
 }

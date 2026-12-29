@@ -26,13 +26,30 @@ class DesktopApp(val storage: DesktopStorage, notify: (ReminderNotice) -> Unit) 
     val drive = DesktopDriveSync(repository, storage, OAuthClient(DesktopBuildConfig.CLIENT_ID, DesktopBuildConfig.CLIENT_SECRET),
         DesktopBuildConfig.VERSION_CODE, scope, local = backupStore)
     val reminders = DesktopReminders(repository, scope, notify)
-    val controller = PlannerController(repository, drive, scope) { reminders.refresh() }
-    /** Same-Wi-Fi sync with paired phones. Pairing keys are DPAPI-encrypted; unprotected only in non-Windows dev runs. */
-    val lan = dev.stillday.app.desktop.lan.DesktopLanSync(root, backupStore, repository, scope,
+    /** Pairing keys and the Sheets sign-in are DPAPI-encrypted; unprotected only in non-Windows dev runs. */
+    private val secrets: dev.stillday.app.desktop.drive.SecretCipher =
         if (dev.stillday.app.desktop.drive.Dpapi.available) dev.stillday.app.desktop.drive.Dpapi else object : dev.stillday.app.desktop.drive.SecretCipher {
             override fun seal(plain: ByteArray) = plain
             override fun open(sealed: ByteArray) = sealed
-        })
+        }
+    /** Ops: two-way sync with the user's Google Sheets, signed in with the same Desktop OAuth client as Drive. */
+    val ops = dev.stillday.app.desktop.ops.DesktopOps(repository, storage, OAuthClient(DesktopBuildConfig.CLIENT_ID, DesktopBuildConfig.CLIENT_SECRET),
+        scope, secrets)
+    val controller = PlannerController(repository, drive, scope, ops.sync) { reminders.refresh() }
+    /** Same-Wi-Fi sync with paired phones. */
+    val lan = dev.stillday.app.desktop.lan.DesktopLanSync(root, backupStore, repository, scope, secrets)
+
+    /**
+     * Whether the window is on screen (false while Stillday waits in the tray). Ops checks the sheets less often while
+     * hidden, and checks at once when the window is shown again.
+     */
+    var windowVisible: Boolean
+        get() = ops.windowVisible
+        set(value) {
+            val shown = value && !ops.windowVisible
+            ops.windowVisible = value
+            if (shown) ops.sync.refresh()
+        }
 
     /** Downloads go to the local (non-roaming) app data folder: installers don't belong in a roaming profile. */
     val updater = dev.stillday.app.desktop.update.DesktopUpdater(
@@ -44,6 +61,8 @@ class DesktopApp(val storage: DesktopStorage, notify: (ReminderNotice) -> Unit) 
         drive.start(); reminders.start(); updater.start()
         // Wi-Fi sync is optional: a blocked port or network problem must never stop the planner from opening.
         runCatching { lan.start() }.onFailure { lan.failed(it) }
+        // So is Sheets sync: it reports its own problems in Ops.
+        runCatching { ops.start() }
     }
-    fun stop() { lan.stop(); scope.cancel() }
+    fun stop() { lan.stop(); ops.stop(); scope.cancel() }
 }

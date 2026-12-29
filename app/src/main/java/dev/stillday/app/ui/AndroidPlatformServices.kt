@@ -88,6 +88,11 @@ class AndroidPlatformServices(private val vm: PlannerViewModel) : PlatformServic
         QuietCard { dev.stillday.app.lan.LanSyncControls(vm.getApplication<dev.stillday.app.StilldayApplication>().lanSync) }
     }
 
+    @Composable override fun OpsConnection() {
+        if (BuildConfig.BUILD_TYPE == "studio") return
+        dev.stillday.app.ops.OpsConnectionControls(vm.getApplication<dev.stillday.app.StilldayApplication>().opsSync, vm.driveBackup, vm.state)
+    }
+
     @Composable override fun UpdateSettings() = dev.stillday.app.ui.UpdateSettings(vm.updates)
 
     @Composable override fun UpdateHost(automatic: Boolean, openUpdates: Boolean) = dev.stillday.app.ui.UpdateHost(vm.updates, automatic, openUpdates)

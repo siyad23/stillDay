@@ -49,7 +49,10 @@ object Validation {
             s.chapters.map { it.id }, s.topics.map { it.id }, s.periods.map { it.id }, s.assessments.map { it.id },
             s.assignments.map { it.id }, s.projects.map { it.id }, s.milestones.map { it.id }, s.todos.map { it.id },
             s.experiments.map { it.id }, s.meals.map { it.id }, s.mealOverrides.map { it.id }, s.travel.map { it.id },
-            s.routines.map { it.id }, s.routineOccurrences.map { it.id }, s.reviews.map { it.id }, s.plans.map { it.id }, s.workSlots.map { it.id }).forEach(::unique)
+            s.routines.map { it.id }, s.routineOccurrences.map { it.id }, s.reviews.map { it.id }, s.plans.map { it.id }, s.workSlots.map { it.id },
+            s.opsTables.map { it.id }, s.opsRows.map { it.id }).forEach(::unique)
+        val opsTables = s.opsTables.map { it.id }.toSet()
+        require(s.opsRows.all { it.tableId in opsTables }) { "An Ops row belongs to a sheet tab that is no longer linked." }
         require(s.coverage.map { it.assessmentId to it.topicId }.distinct().size == s.coverage.size)
         require(s.meals.map { it.weekday to it.slot }.distinct().size == s.meals.size)
         require(s.mealOverrides.map { it.date to it.slot }.distinct().size == s.mealOverrides.size)

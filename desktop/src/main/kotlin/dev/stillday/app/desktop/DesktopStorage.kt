@@ -38,6 +38,10 @@ class DesktopStorage(val root: File) {
     val driveLink = File(root, "drive-link.json")
     val driveTokens = File(root, "drive-tokens.bin")
     val safetyCopies = File(root, "backup-safety-copies")
+    /** Ops (Google Sheets): the connected account, its encrypted sign-in and the last agreed copy of each spreadsheet. */
+    val opsAccount = File(root, "ops-account.txt")
+    val opsTokens = File(root, "ops-tokens.bin")
+    val opsBase = File(root, "ops-sync-base")
     val window = File(root, "window.json")
     val instanceLock = File(root, "instance.lock")
     val instancePort = File(root, "instance.port")

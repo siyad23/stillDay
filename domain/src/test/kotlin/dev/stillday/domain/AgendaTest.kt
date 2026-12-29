@@ -73,4 +73,22 @@ class AgendaTest {
         assertEquals(2, Agenda.build(now, s, Preferences()).first().pendingTasks)
         assertEquals(0, Agenda.build(now, s.copy(experiments = listOf(s.experiments.single().copy(prework = WorkStatus.SUBMITTED, report = WorkStatus.NOT_REQUIRED))), Preferences()).first().pendingTasks)
     }
+
+    @Test fun opsShowsOnlyTrackedOpenEntriesWithTheirDeadlineAndNextAction() {
+        val table = OpsTable("sheet:1", "sheet", 1, "Applications", "Tracker",
+            listOf("Role Title", "Employer", "Application Deadline", "My Status", "Next Action", "Next Action Date"))
+        fun row(id: String, status: String, deadline: String, next: String = "") = OpsRow(id, table.id,
+            mapOf("Role Title" to "Role $id", "Employer" to "Acme", "Application Deadline" to deadline, "My Status" to status,
+                "Next Action" to "Email", "Next Action Date" to next).filterValues { it.isNotEmpty() })
+        val s = Snapshot(opsTables = listOf(table), opsRows = listOf(
+            row("applying", "Applied", "2026-11-14", next = "2026-11-11"),
+            row("new", "Not applied", "2026-11-12"),
+            row("rejected", "Rejected", "2026-11-12"),
+            row("later", "Shortlisted", "2026-12-20")))
+        val ops = Agenda.build(now, s, Preferences()).flatMap { it.entries }.filter { it.route.startsWith("ops:") }
+        assertEquals(listOf("ops:applying:next", "ops:applying:deadline"), ops.map { it.id })
+        assertTrue(ops.all { it.kind == AgendaKind.DEADLINE && it.at == null && it.route == "ops:applying" })
+        assertEquals("Next action · Email", ops.first().detail)
+        assertEquals("Deadline", ops.last().detail.substringBefore(" ·"))
+    }
 }

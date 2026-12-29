@@ -113,6 +113,7 @@ import java.time.ZoneId
         platform.UpdateSettings()
         platform.DriveBackupSection(setup = false)
         platform.LanSyncSection()
+        OpsSettingsSection(vm, state)
         SectionTitle("Backups")
         Text("Backups include all courses, schedules, study history and settings. Save them somewhere you can recover if your phone is lost.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(onClick = { export("stillday-${vm.repository.today()}.json") }, modifier = Modifier.fillMaxWidth()) { Text("Export backup") }

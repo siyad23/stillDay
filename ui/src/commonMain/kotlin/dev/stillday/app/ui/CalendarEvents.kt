@@ -34,7 +34,9 @@ data class CalendarEvent(
     } else date == day
 }
 
-class CalendarEvents(private val data: Snapshot, private val preferences: Preferences) {
+/** [today] decides which Ops entries are still tracked (a competition stops counting once its deadline passes). */
+class CalendarEvents(private val data: Snapshot, private val preferences: Preferences,
+    private val today: LocalDate = runCatching { LocalDate.now(java.time.ZoneId.of(preferences.timezone)) }.getOrDefault(LocalDate.now())) {
     private val provisionalPeriods = data.examWindows.values.filterNot { it.usesDetailedRoutine }
         .associate { "exam-period:${it.period.id}" to it.period }
 
@@ -97,6 +99,13 @@ class CalendarEvents(private val data: Snapshot, private val preferences: Prefer
             val due = item.dueAt ?: continue
             add(CalendarEvent(item.id, item.title, "Submission deadline", due.toLocalDate(),
                 CalendarGroup.TASKS, start = due, route = item.route))
+        }
+        // Only open entries you shortlisted or are applying to; the rest of a tracker stays in Ops.
+        for ((item, day, nextAction) in OpsModel.calendarDates(OpsView.items(data, today))) {
+            val detail = if (nextAction) listOf("Next action", item.nextAction).filter { it.isNotBlank() }.joinToString(" · ")
+                else listOf("Deadline", item.subtitle).filter { it.isNotBlank() }.joinToString(" · ")
+            add(CalendarEvent("ops:${item.row.id}:${if (nextAction) "next" else "deadline"}", item.title, detail, day,
+                CalendarGroup.TASKS, ActivityCategory.OPS, route = "ops:${item.row.id}"))
         }
         val routines = data.routines.associateBy { it.id }
         for (row in data.routineOccurrences.filterNot { it.skipped }) {

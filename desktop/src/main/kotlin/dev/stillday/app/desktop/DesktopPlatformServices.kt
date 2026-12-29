@@ -45,7 +45,7 @@ class BackDispatcher {
 class DesktopPlatformServices(private val controller: PlannerController, private val drive: DesktopDriveSync,
     private val back: BackDispatcher, private val lan: dev.stillday.app.desktop.lan.DesktopLanSync? = null,
     private val updater: dev.stillday.app.desktop.update.DesktopUpdater? = null, private val quit: () -> Unit = {},
-    private val window: () -> Frame?) : PlatformServices {
+    private val ops: dev.stillday.app.desktop.ops.DesktopOps? = null, private val window: () -> Frame?) : PlatformServices {
     override val appVersion: String = DesktopBuildConfig.VERSION_NAME
 
     @Composable override fun BackHandler(enabled: Boolean, onBack: () -> Unit) {
@@ -106,6 +106,8 @@ class DesktopPlatformServices(private val controller: PlannerController, private
     @Composable override fun DriveBackupSection(setup: Boolean) = DesktopDriveControls(drive, controller.state, setup)
 
     @Composable override fun LanSyncSection() { lan?.let { dev.stillday.app.desktop.lan.DesktopLanControls(it) } }
+
+    @Composable override fun OpsConnection() { ops?.let { dev.stillday.app.desktop.ops.DesktopOpsControls(it, drive, controller.state) } }
 
     @Composable override fun UpdateSettings() {
         WindowsSettings()

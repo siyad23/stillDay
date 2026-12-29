@@ -30,7 +30,7 @@ enum class ActivityCategory(val label: String, val icon: ImageVector) {
     CLASS("Class / lab", Icons.Outlined.School), PROJECT("Project", Icons.Outlined.FolderOpen),
     MEAL("Meal", Icons.Outlined.Restaurant), DEADLINE("Due", Icons.Outlined.Flag),
     LIFE("Routine", Icons.Outlined.Repeat), REST("Rest", Icons.Outlined.Coffee), SLEEP("Rest", Icons.Outlined.Hotel),
-    TRAVEL("Travel", Icons.Outlined.Luggage)
+    TRAVEL("Travel", Icons.Outlined.Luggage), OPS("Ops", Icons.Outlined.Work)
 }
 
 fun DayBlockKind.category(): ActivityCategory = when (this) {
@@ -70,6 +70,7 @@ fun activityPalette(category: ActivityCategory, colors: ColorScheme): ActivityPa
         ActivityCategory.PROJECT -> if (dark) Color(0xFFF1C382) else Color(0xFF80551A)
         ActivityCategory.MEAL -> if (amoled) TileMeal else if (dark) Color(0xFFF4B59F) else Color(0xFF904832)
         ActivityCategory.DEADLINE -> if (dark) Color(0xFFF3ACA6) else Color(0xFF963E39)
+        ActivityCategory.OPS -> if (dark) Color(0xFF8FD0D6) else Color(0xFF1D5F69)
         else -> if (dark) colors.onSurfaceVariant else Color(0xFF4F5C54)
     }
     val background = if (amoled) colors.surfaceContainer

@@ -11,7 +11,9 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     val repository: PlannerRepository = (application as StilldayApplication).repository
     val updates = (application as StilldayApplication).updates
     val driveBackup = (application as StilldayApplication).driveBackup
-    val controller = PlannerController(repository, driveBackup, viewModelScope) { Reminders.refresh(application, repository) }
+    /** Google Sheets sync for Ops; the studio build has no Google connection. */
+    private val ops = if (BuildConfig.BUILD_TYPE == "studio") null else (application as StilldayApplication).opsSync.sync
+    val controller = PlannerController(repository, driveBackup, viewModelScope, ops) { Reminders.refresh(application, repository) }
     val state = controller.state
     val events = controller.events
     fun action(message: String? = null, task: suspend () -> Unit) = controller.action(message, task)

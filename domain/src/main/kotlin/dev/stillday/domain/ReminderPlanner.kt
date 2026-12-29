@@ -7,7 +7,8 @@ import java.time.LocalTime
 @Serializable enum class ReminderCategory(val label: String) {
     BRIEFING("Daily briefing"), CLASS("Theory classes"), LAB("Lab classes"), ASSESSMENT("Quizzes & exams"),
     MEAL("Meals"), PRAYER("Prayers & Jummah"), STUDY("Study sessions"), PROJECT("Projects & capstone"),
-    ASSIGNMENT("Assignments"), LAB_WORK("Prework & lab reports"), ROUTINE("Routines"), TRAVEL("Travel")
+    ASSIGNMENT("Assignments"), LAB_WORK("Prework & lab reports"), ROUTINE("Routines"), TRAVEL("Travel"),
+    OPS("Ops deadlines")
 }
 
 @Serializable data class NotificationRule(val enabled: Boolean = true, val sound: String = "default")
@@ -66,6 +67,21 @@ object ReminderPlanner {
             val lead = maxOf(due.minusHours(p.deadlineLeadHours.toLong()), earliest ?: LocalDateTime.MIN)
             if (p.deadlineLeadHours > 0 && lead < due) add("lab:${item.id}:lead", lead, ReminderCategory.LAB_WORK, item.title, body, item.route, item)
             add("lab:${item.id}:due", maxOf(due, earliest ?: due), ReminderCategory.LAB_WORK, item.title, body, item.route, item)
+        }
+        // Ops: only entries you shortlisted or are working on, a week and two days ahead and on the morning itself.
+        val morning = LocalTime.parse(p.morningTime)
+        OpsView.upcoming(data, now.toLocalDate(), 21).forEach { item ->
+            item.deadline?.let { due ->
+                listOf(7L to "in a week", 2L to "in 2 days", 0L to "today").forEach { (before, label) ->
+                    add("ops:${item.row.id}:deadline:$before", due.minusDays(before).atTime(morning), ReminderCategory.OPS,
+                        "Deadline $label: ${item.title}", listOf(DisplayDates.format(due), item.subtitle).filter { it.isNotBlank() }.joinToString(" · "),
+                        "ops:${item.row.id}")
+                }
+            }
+            item.nextActionDate?.let { date ->
+                add("ops:${item.row.id}:next", date.atTime(morning), ReminderCategory.OPS, item.nextAction.ifBlank { "Next step" } + ": " + item.title,
+                    item.subtitle, "ops:${item.row.id}")
+            }
         }
         return result.distinctBy { it.key }.filter { it.at >= now.minusDays(1) && it.at <= now.plusDays(14) }
     }

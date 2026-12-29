@@ -53,6 +53,12 @@ interface PlatformServices {
     /** Same-Wi-Fi sync between the phone and the desktop app: pairing and status. Nothing where unsupported. */
     @Composable fun LanSyncSection() {}
 
+    /**
+     * The Google account behind Ops: connect (Android consent screen, or the browser on Windows), the connected account
+     * and disconnect. Shown inside the Ops settings; nothing where Sheets is unsupported.
+     */
+    @Composable fun OpsConnection() {}
+
     /** The app updates section in Settings. */
     @Composable fun UpdateSettings()
 

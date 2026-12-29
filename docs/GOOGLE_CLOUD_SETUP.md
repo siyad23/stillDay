@@ -117,6 +117,10 @@ No redirect URI is needed: desktop clients accept the `http://127.0.0.1:<port>` 
 
 In the Windows app, open **Settings → Google Drive automatic backup** and choose **Restore from Google Drive** to continue with the phone's backup.
 
+## Next: Google Sheets for Ops
+
+The Ops tab syncs with Google Sheets through the same project and clients. It needs the Google Sheets API and one more scope; see [GOOGLE_SHEETS_SETUP.md](GOOGLE_SHEETS_SETUP.md).
+
 ## What Google sees
 
 Stillday stores one JSON file per backup in your Drive's hidden app-data folder. It appears under Drive → Settings → **Manage apps** as Stillday's data, and counts towards your storage. Disconnecting in Stillday leaves the file. To delete it, use **Manage apps → Stillday → Delete hidden app data**.

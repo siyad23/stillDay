@@ -69,7 +69,7 @@ private const val ALL_EVENTS = "All"
         else -> setOf(CalendarGroup.entries.first { it.label == currentFilter })
     }
     val stateHolder = rememberSaveableStateHolder()
-    val model = remember(state.data, state.preferences) { CalendarEvents(state.data, state.preferences) }
+    val model = remember(state.data, state.preferences, today) { CalendarEvents(state.data, state.preferences, today) }
     val openEvent: (CalendarEvent) -> Unit = { event ->
         val slot = event.mealSlot
         if (slot != null) open(Forms.mealOverride(vm, event.date.toString(), slot))

@@ -132,4 +132,21 @@ class SnapshotMergeTest {
         Validation.snapshot(s)
         return start.copy(data = s, editedAt = at)
     }
+
+    @Test fun opsRowCellsMergeOneByOneAndClearedCellsStayCleared() {
+        val table = OpsTable("sheet:0", "sheet", 0, "PhD", "Opportunities", listOf("Title", "Status", "Notes", "Deadline"))
+        val row = OpsRow("r1", table.id, mapOf("Title" to "PhD in CFD", "Status" to "Not Applied", "Notes" to "Email first", "Deadline" to "2027-01-08"))
+        val start = base.edit(1) { it.copy(opsTables = listOf(table), opsRows = listOf(row)) }
+        fun Backup.cells(change: (Map<String, String>) -> Map<String, String>, at: Long) =
+            edit(at) { s -> s.copy(opsRows = s.opsRows.map { it.copy(cells = change(it.cells)) }) }
+        val phone = start.cells({ it + ("Status" to "Applied") - "Notes" }, 10)
+        val pc = start.cells({ it + ("Deadline" to "2027-01-10") }, 20)
+        val result = SnapshotMerge.merge(start, phone, pc)!!
+        assertEquals(emptyList<OverlappingEdit>(), result.overlapping)
+        assertEquals(mapOf("Title" to "PhD in CFD", "Status" to "Applied", "Deadline" to "2027-01-10"), result.backup.data.opsRows.single().cells)
+
+        val both = SnapshotMerge.merge(start, start.cells({ it + ("Status" to "Applied") }, 10), start.cells({ it + ("Status" to "Interview") }, 20))!!
+        assertEquals("Interview", both.backup.data.opsRows.single()["Status"])
+        assertEquals(listOf(OverlappingEdit("opsRows", "r1", "Status")), both.overlapping)
+    }
 }

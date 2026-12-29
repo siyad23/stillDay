@@ -43,6 +43,14 @@ object Agenda {
             add(AgendaEntry("submission:${item.id}", day, item.title, due,
                 detail = if (overdue) "Overdue · ${DisplayDates.format(due.toLocalDate())}" else "Submission deadline", route = item.route, kind = AgendaKind.DEADLINE))
         }
+        // Ops: deadlines and next actions of open entries you shortlisted or are applying to, all day.
+        OpsView.items(data, today).filter { it.tracked && it.open && it.kind.tracked }.forEach { item ->
+            val route = "ops:${item.row.id}"
+            item.deadline?.let { add(AgendaEntry("$route:deadline", it, item.title, null,
+                detail = listOf("Deadline", item.subtitle).filter { d -> d.isNotBlank() }.joinToString(" · "), route = route, kind = AgendaKind.DEADLINE)) }
+            item.nextActionDate?.takeIf { it != item.deadline }?.let { add(AgendaEntry("$route:next", it, item.title, null,
+                detail = listOf("Next action", item.nextAction).filter { d -> d.isNotBlank() }.joinToString(" · "), route = route, kind = AgendaKind.DEADLINE)) }
+        }
         data.routineOccurrences.filter { !it.completed && !it.skipped }.forEach { r ->
             add(AgendaEntry("routine:${r.id}", r.date.date(), data.routines.find { it.id == r.routineId }?.title ?: "Routine",
                 "${r.date}T${r.time}".dateTime(), ActivityTiming.end(r.date, r.time, r.durationMinutes), detail = "Routine", route = "Life", kind = AgendaKind.ROUTINE))

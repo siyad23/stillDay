@@ -29,6 +29,7 @@ typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> 
     var playable by rememberSaveable { mutableStateOf(true) }
     val state by vm.state.collectAsStateWithLifecycle()
     val destination = initialRoute?.takeIf { it in listOf("Today", "Projects", "Calendar", "University", "Life", "Planning", "Settings") ||
+        PlannerNavigation.isOpsRoute(it) ||
         it.startsWith("class:") || it.startsWith("assessment:") || it.startsWith("assignment:") || it.startsWith("project:") || it.startsWith("exam-period:") || it.startsWith("work-slot:") || it.startsWith("experiment:") }
     var navigation by rememberSaveable(stateSaver = Saver<PlannerNavigation, String>(
         save = { Json.encodeToString(it) }, restore = { runCatching { Json.decodeFromString<PlannerNavigation>(it) }.getOrNull() })) {
@@ -78,7 +79,9 @@ typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> 
                     containerColor = MaterialTheme.colorScheme.background,
                     snackbarHost = { SnackbarHost(snack) },
                     topBar = {
-                        if (route != "Today" || glassNavigation == null) TopAppBar(title = { Text(if (route.startsWith("work-slot:")) "Time slot" else if (route.startsWith("exam-period:")) "Exam routine" else if (route.contains(':')) route.substringBefore(':').pretty() else if (route == "Today") "stillday" else route,
+                        if (route != "Today" || glassNavigation == null) TopAppBar(title = { Text(if (route.startsWith("work-slot:")) "Time slot" else if (route.startsWith("exam-period:")) "Exam routine"
+                            else if (route.startsWith("ops-tab:")) state.data.opsTables.find { it.id == route.substringAfter(':') }?.title ?: "Ops"
+                            else if (route.contains(':')) route.substringBefore(':').pretty() else if (route == "Today") "stillday" else route,
                             style = MaterialTheme.typography.headlineSmall) },
                             navigationIcon = { if (navigation.stack.size > 1) IconButton(onClick = { navigation = navigation.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                             actions = {
@@ -118,6 +121,10 @@ typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> 
                             route == "Life" -> LifeScreen(vm, state, open, locationCheck) { locationRefresh++ }
                             route == "Planning" -> Page { DayPlanningControls(vm, state, open) }
                             route == "Projects" -> ProjectsScreen(vm, state, open, navigate)
+                            route == "Ops" -> OpsScreen(vm, state, navigate)
+                            route == OPS_SETTINGS -> Page { OpsSettingsSection(vm, state) }
+                            route.startsWith("ops-tab:") -> OpsTabScreen(vm, state, route.substringAfter(':'), navigate) { navigation = navigation.back() }
+                            route.startsWith("ops:") -> OpsEntryScreen(vm, state, route.substringAfter(':')) { navigation = navigation.back() }
                             route == "Settings" && studioDay != null -> Page {
                                 SectionTitle("Compare layouts")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

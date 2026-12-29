@@ -65,7 +65,9 @@ data class Preferences(
     val notificationRules: Map<ReminderCategory, NotificationRule> = emptyMap(),
     val homeLocation: SavedLocation? = null,
     val universityLocation: SavedLocation? = null,
-    val locationVisit: LocationVisit? = null
+    val locationVisit: LocationVisit? = null,
+    /** Google spreadsheets linked to Ops, by spreadsheet ID. Shared by all devices, so each one syncs the same sheets. */
+    val opsSpreadsheets: List<String> = emptyList()
 )
 
 @Entity(tableName = "semesters") @Serializable
@@ -197,7 +199,8 @@ data class Snapshot(
     val meals: List<MealTemplate> = emptyList(), val mealOverrides: List<MealOverride> = emptyList(),
     val travel: List<TravelLeg> = emptyList(), val routines: List<Routine> = emptyList(),
     val routineOccurrences: List<RoutineOccurrence> = emptyList(), val reviews: List<ReviewEvent> = emptyList(),
-    val plans: List<StudyPlanEntry> = emptyList(), val workSlots: List<WorkSlotAssignment> = emptyList()
+    val plans: List<StudyPlanEntry> = emptyList(), val workSlots: List<WorkSlotAssignment> = emptyList(),
+    val opsTables: List<OpsTable> = emptyList(), val opsRows: List<OpsRow> = emptyList()
 ) {
     val examWindows: Map<String, ExamWindow> by lazy { ExamPlanning.windows(this) }
 }

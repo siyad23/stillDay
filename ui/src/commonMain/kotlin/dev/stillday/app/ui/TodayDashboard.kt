@@ -39,7 +39,7 @@ fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>, highlightedI
 
 @Composable fun TodayDashboard(now: LocalDateTime, data: Snapshot, glance: TodayGlance,
     blocks: List<DayBlock>, sample: Boolean, openMeal: (String, String) -> Unit, navigate: (String) -> Unit,
-    notice: @Composable () -> Unit) {
+    priorityExtras: @Composable () -> Unit = {}, notice: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val day = now.toLocalDate()
     val courses = data.courses.associateBy { it.id }
@@ -92,6 +92,7 @@ fun dashboardActivities(now: LocalDateTime, blocks: List<DayBlock>, highlightedI
                 examTile(Modifier.weight(1f).fillMaxHeight())
             }
         }
+        priorityExtras()
         DashboardShortcuts(navigate)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {

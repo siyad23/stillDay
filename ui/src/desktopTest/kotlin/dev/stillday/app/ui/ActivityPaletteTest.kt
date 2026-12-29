@@ -30,4 +30,19 @@ class ActivityPaletteTest {
         assertEquals(DayBlockKind.STUDY.category(), AgendaKind.STUDY.category())
         assertEquals(DayBlockKind.LAB.category(), AgendaKind.LAB.category())
     }
+    @Test fun opsHasItsOwnMutedTealDistinctFromEveryOtherCategoryInEveryTheme() {
+        ThemeChoice.entries.forEach { theme -> listOf(false, true).forEach { dark ->
+            val colors = stilldayColorScheme(theme, dark)
+            val ops = activityPalette(ActivityCategory.OPS, colors).accent
+            ActivityCategory.entries.filter { it != ActivityCategory.OPS }.forEach { other ->
+                assertNotEquals("Ops vs $other in $theme", activityPalette(other, colors).accent, ops)
+            }
+            // Teal: blue and green clearly above red.
+            assertTrue("Ops is teal in $theme", ops.blue > ops.red + 0.15f && ops.green > ops.red + 0.15f)
+            assertTrue(contrast(ops, activityPalette(ActivityCategory.OPS, colors).badge) >= 4.5)
+            // Ops date labels sit straight on card surfaces in rows and the Today card.
+            assertTrue("Ops date label on cards in $theme", contrast(ops, colors.surfaceContainer) >= 4.5)
+        } }
+        assertEquals("Ops", ActivityCategory.OPS.label)
+    }
 }

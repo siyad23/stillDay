@@ -83,6 +83,8 @@ fun main(args: Array<String>) {
             exitApplication()
         }
         LaunchedEffect(Unit) { requests.collect { if (it == SingleInstance.QUIT) quit() else show() } }
+        // Ops checks the sheets less often while the window is hidden in the tray.
+        LaunchedEffect(visible) { app.windowVisible = visible }
 
         Tray(icon = icon, state = trayState, tooltip = "Stillday", onAction = {
             // Windows reports a click on a notification balloon the same way as a double-click on the icon.
@@ -110,7 +112,7 @@ fun main(args: Array<String>) {
             LaunchedEffect(windowState) {
                 snapshotFlow { windowState.size to windowState.position }.debounce(1000).collect { saveWindow(storage, windowState) }
             }
-            val services = remember { DesktopPlatformServices(controller, drive, back, app.lan, app.updater, ::quit) { frame } }
+            val services = remember { DesktopPlatformServices(controller, drive, back, app.lan, app.updater, ::quit, app.ops) { frame } }
             val composeWindow = window
             val tintFrame = remember(composeWindow) {
                 { background: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color ->

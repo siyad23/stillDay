@@ -45,7 +45,11 @@ object SnapshotMerge {
         Relation("routineOccurrences", "routineId", "routines"),
         Relation("reviews", "topicId", "topics"),
         Relation("plans", "topicId", "topics"),
-        Relation("workSlots", "topicIds", "topics"), Relation("workSlots", "todoId", "todos"))
+        Relation("workSlots", "topicIds", "topics"), Relation("workSlots", "todoId", "todos"),
+        Relation("opsRows", "tableId", "opsTables"))
+
+    /** Object fields merged key by key, so two devices editing different cells of one sheet row both keep their edit. */
+    private val nestedFields = mapOf("opsRows" to setOf("cells"))
 
     fun merge(base: Backup, local: Backup, remote: Backup, localEditedAt: Long? = local.editedAt,
         remoteEditedAt: Long? = remote.editedAt): MergeResult? {
@@ -130,12 +134,35 @@ object SnapshotMerge {
                 theirs == null -> mine
                 mine == was -> theirs
                 theirs == was -> mine
+                field in nestedFields[table].orEmpty() && mine is JsonObject && theirs is JsonObject ->
+                    mergeEntries(table, id, was as? JsonObject ?: JsonObject(emptyMap()), mine, theirs, localWins, overlapping)
                 else -> {
                     overlapping += OverlappingEdit(table, id.trim('"'), field)
                     if (localWins) mine else theirs
                 }
             }
         })
+    }
+
+    /**
+     * Key-by-key merge where a missing key is a value too: a cell cleared on one side stays cleared unless the other side
+     * changed it. Overlaps are reported with the key as the field.
+     */
+    private fun mergeEntries(table: String, id: String, base: JsonObject, local: JsonObject, remote: JsonObject, localWins: Boolean,
+        overlapping: MutableList<OverlappingEdit>): JsonObject {
+        val keys = (local.keys + remote.keys.filter { it !in local } + base.keys.filter { it !in local && it !in remote }).toList()
+        val out = LinkedHashMap<String, JsonElement>()
+        for (k in keys) {
+            val was = base[k]; val mine = local[k]; val theirs = remote[k]
+            val value = when {
+                mine == theirs -> mine
+                mine == was -> theirs
+                theirs == was -> mine
+                else -> { overlapping += OverlappingEdit(table, id.trim('"'), k); if (localWins) mine else theirs }
+            }
+            if (value != null) out[k] = value
+        }
+        return JsonObject(out)
     }
 
     /** An edit to a child wins over deleting its parent, so the parent comes back from whichever copy still has it. */

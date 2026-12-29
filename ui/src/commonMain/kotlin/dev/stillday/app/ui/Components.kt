@@ -96,11 +96,14 @@ data class FormField(val key: String, val label: String, val initial: String = "
 }
 data class FormSpec(val title: String, val fields: List<FormField>, val description: String? = null,
     val preview: ((Map<String, String>) -> String)? = null,
+    /** Offered at the end of the form when editing a record that can be deleted. */
+    val delete: DeleteAction? = null,
     val save: (Map<String, String>) -> Unit)
 
 @Composable fun FormEditor(spec: FormSpec, onClose: () -> Unit) {
     val values = remember(spec) { mutableStateMapOf<String, String>().apply { spec.fields.forEach { put(it.key, it.initial) } } }
     var error by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     EditorDialog(spec.title, onClose, onSave = {
         try {
             spec.fields.filter { !it.optional && it.visible(values) }.forEach { require(!values[it.key].isNullOrBlank()) { "${it.label} is required." } }
@@ -123,6 +126,12 @@ data class FormSpec(val title: String, val fields: List<FormField>, val descript
         }
         spec.preview?.let { preview -> runCatching { preview(values.toMap()) }.getOrNull()?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) } }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        spec.delete?.let { action ->
+            TextButton(onClick = { deleting = true }, contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(action.label) }
+            // Shown above the editor; the editor closes once the delete is sent.
+            if (deleting) ConfirmDelete(action, { deleting = false }, onClose)
+        }
     }
 }
 

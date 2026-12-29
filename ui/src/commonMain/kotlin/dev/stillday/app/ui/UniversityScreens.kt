@@ -60,6 +60,7 @@ import dev.stillday.domain.*
             }
         }
         if (state.data.periods.none { it.semesterId == id }) EmptyState("Set Midsemester and Final dates", "Use the expected exam windows now. Open each period to enter the detailed theory exam routine when it is published.")
+        DeleteButton(Deletes.semester(vm, semester))
     }
 }
 
@@ -149,6 +150,7 @@ import dev.stillday.domain.*
                 }
             }
         }
+        DeleteButton(Deletes.course(vm, course))
     }
 }
 
@@ -187,8 +189,14 @@ import dev.stillday.domain.*
         val archived = state.data.topics.filter { it.chapterId == id && it.archived }
         if (archived.isNotEmpty()) {
             SectionTitle("Archived")
-            archived.forEach { topic -> ItemRow(topic.title, "Tap to restore", onClick = { vm.edit("Topic restored") { it.copy(topics = it.topics.map { t -> if (t.id == topic.id) t.copy(archived = false) else t }) } }) }
+            archived.forEach { topic -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    ItemRow(topic.title, "Tap to restore", onClick = { vm.edit("Topic restored") { it.copy(topics = it.topics.map { t -> if (t.id == topic.id) t.copy(archived = false) else t }) } })
+                }
+                DeleteButton(Deletes.topic(vm, topic), "Delete")
+            } }
         }
+        DeleteButton(Deletes.chapter(vm, chapter))
     }
     practice?.let { topic ->
         if (topic.isProblem) ProblemAttemptDialog(vm, topic, onClose = { practice = null })
@@ -233,6 +241,7 @@ import dev.stillday.domain.*
             }
         }
         if (coverage.isEmpty()) EmptyState("Syllabus not set", "Choose chapters or individual topics so the study planner can prepare for this assessment.")
+        DeleteButton(Deletes.assessment(vm, a))
     }
 }
 
@@ -311,5 +320,6 @@ import dev.stillday.domain.*
             TextButton(onClick = { open(Forms.todo(vm, milestone)) }) { Text("Add TODO") }
         } }
         if (s.milestones.none { it.ownerId == id }) EmptyState("Break it into milestones", "Add a milestone, then the small TODOs needed to finish it.")
+        DeleteButton(if (project) Deletes.project(vm, p!!) else Deletes.assignment(vm, a!!))
     }
 }

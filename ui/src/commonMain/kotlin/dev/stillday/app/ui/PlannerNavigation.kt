@@ -1,5 +1,6 @@
 package dev.stillday.app.ui
 
+import dev.stillday.domain.Snapshot
 import kotlinx.serialization.Serializable
 
 /** The Ops settings page: the Google account and the linked spreadsheets. Also a section of Settings. */
@@ -30,6 +31,18 @@ data class PlannerNavigation(
         else -> this
     }
 
+    /**
+     * Closes pages whose record no longer exists (deleted here or on another device), with every page opened from
+     * them, so each tab lands on the nearest page that is still there. A tab's root is never closed.
+     */
+    fun prune(exists: (String) -> Boolean): PlannerNavigation {
+        val next = histories.mapValues { (_, stack) ->
+            val gone = stack.indexOfFirst { !exists(it) }
+            if (gone <= 0) stack else stack.take(gone)
+        }
+        return if (next == histories) this else copy(histories = next)
+    }
+
     companion object {
         val tabs = listOf("Today", "Projects", "University", "Life", "Ops")
 
@@ -46,5 +59,22 @@ data class PlannerNavigation(
             val initial = PlannerNavigation(selectedTab = root)
             return if (destination.isNullOrEmpty() || destination == root) initial else initial.navigate(destination)
         }
+    }
+}
+
+/** Whether a detail page's record is still there. Pages that are not about one record always exist. */
+fun routeExists(route: String, data: Snapshot): Boolean {
+    val id = route.substringAfter(':')
+    return when (route.substringBefore(':', "")) {
+        "semester" -> data.semesters.any { it.id == id }
+        "course" -> data.courses.any { it.id == id }
+        "chapter" -> data.chapters.any { it.id == id }
+        "assessment" -> data.assessments.any { it.id == id }
+        "experiment" -> data.experiments.any { it.id == id }
+        "class" -> data.occurrences.any { it.id == id }
+        "assignment" -> data.assignments.any { it.id == id }
+        "project" -> data.projects.any { it.id == id }
+        "exam-period" -> data.periods.any { it.id == id }
+        else -> true
     }
 }

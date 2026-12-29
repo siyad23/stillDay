@@ -21,7 +21,8 @@ object Forms {
             FormField("title", "Semester name", old?.title.orEmpty(), helper = "For example, Semester 3 or Semester 7."),
             FormField("start", "Start date", old?.start ?: today.toString()),
             FormField("end", "Expected end date", old?.end.orEmpty())),
-            if (old == null) "Create this semester only. Enter its own dates; future semesters are never inferred." else "Future class occurrences will be updated. Attendance and individual schedule changes are preserved.") { v ->
+            if (old == null) "Create this semester only. Enter its own dates; future semesters are never inferred." else "Future class occurrences will be updated. Attendance and individual schedule changes are preserved.",
+            delete = old?.let { Deletes.semester(vm, it) }) { v ->
             val semester = Semester(old?.id ?: newId(), v.required("title"), v.dateValue("start"), v.dateValue("end"))
             require(!semester.end.date().isBefore(semester.start.date())) { "End date must follow the start date." }
             vm.edit { s ->
@@ -42,7 +43,7 @@ object Forms {
         FormField("name", "Course name", old?.name.orEmpty()), FormField("code", "Course code", old?.code.orEmpty(), optional = true),
         FormField("type", "Course type", if (old?.type != CourseType.LAB) "THEORY" else if (old.isProjectLab) "LAB_PROJECT" else "LAB_EXPERIMENT",
             listOf(Choice("THEORY", "Theory"), Choice("LAB_EXPERIMENT", "Experiment-based lab"), Choice("LAB_PROJECT", "Project-based lab"))),
-        ), "Set a room separately in each recurring class or lab slot.") { v ->
+        ), "Set a room separately in each recurring class or lab slot.", delete = old?.let { Deletes.course(vm, it) }) { v ->
         val selection = v.required("type")
         val c = Course(old?.id ?: newId(), semesterId, v.required("name"), v["code"].orEmpty(),
             if (selection == "THEORY") CourseType.THEORY else CourseType.LAB, old?.location.orEmpty(),
@@ -75,7 +76,7 @@ object Forms {
                 val changed = next.count { it.id in existingById && existingById[it.id] != it }
                 val removed = existing.count { it.id !in nextById }
                 "$added added · $changed updated · $removed removed"
-            }) { v ->
+            }, delete = old?.let { Deletes.rule(vm, it) }) { v ->
             val r = ScheduleRule(old?.id ?: newId(), course.id, v.number("weekday", 1..7), v.timeValue("time"),
                 v.number("duration", 1..1440), v.number("weeks", 1..52), v.dateValue("anchor"), v["location"].orEmpty().trim())
             val from = v.dateValue("from").date()
@@ -98,7 +99,7 @@ object Forms {
     }
 
     fun chapter(vm: PlannerController, courseId: String, old: Chapter? = null) = FormSpec(if (old == null) "Add chapter" else "Edit chapter", listOf(
-        FormField("title", "Chapter name", old?.title.orEmpty()))) { v ->
+        FormField("title", "Chapter name", old?.title.orEmpty())), delete = old?.let { Deletes.chapter(vm, it) }) { v ->
         val c = Chapter(old?.id ?: newId(), courseId, v.required("title"), old?.position ?: vm.state.value.data.chapters.count { it.courseId == courseId })
         vm.edit { it.copy(chapters = it.chapters.filterNot { row -> row.id == c.id } + c) }
     }
@@ -114,7 +115,8 @@ object Forms {
                 FormField("difficulty", "Difficulty · 1 easy to 5 difficult", (old?.difficulty ?: 3).toString(), (1..5).map { Choice(it.toString()) }),
                 FormField("newMinutes", "Initial study minutes", (old?.newMinutes ?: 20).toString()),
                 FormField("reviewMinutes", "Review minutes", (old?.reviewMinutes ?: 10).toString()))
-        return FormSpec(title, fields, if (problem) "Add the number now. Set difficulty and time estimates when you record a solve attempt." else null) { v ->
+        return FormSpec(title, fields, if (problem) "Add the number now. Set difficulty and time estimates when you record a solve attempt." else null,
+            delete = old?.let { Deletes.topic(vm, it) }) { v ->
             val base = old ?: Topic(chapterId = chapter.id, title = "", kind = selectedKind,
                 position = vm.state.value.data.topics.count { it.chapterId == chapter.id })
             val item = if (problem) base.copy(title = v.required("title")) else base.copy(title = v.required("title"),
@@ -129,7 +131,8 @@ object Forms {
             FormField("name", "Exam period", old?.name ?: "Midsemester", listOf(Choice("Midsemester"), Choice("Final"))),
             FormField("start", "Start date", old?.start ?: semester.start.date().plusMonths(2).toString()),
             FormField("end", "End date", old?.end ?: semester.start.date().plusMonths(2).plusDays(10).toString())),
-            "Regular classes are suspended during this period. Focus begins ${vm.state.value.preferences.focusLeadDays} days beforehand.") { v ->
+            "Regular classes are suspended during this period. Focus begins ${vm.state.value.preferences.focusLeadDays} days beforehand.",
+            delete = old?.let { Deletes.period(vm, it) }) { v ->
             val p = ExamPeriod(old?.id ?: newId(), semesterId, v.required("name"), v.dateValue("start"), v.dateValue("end"), old?.focusOverride ?: FocusOverride.AUTO)
             require(!p.end.date().isBefore(p.start.date())) { "End date must follow the start date." }
             vm.edit { it.copy(periods = it.periods.filterNot { row -> row.id == p.id } + p) }
@@ -139,7 +142,8 @@ object Forms {
     fun assignment(vm: PlannerController, courseId: String, old: Assignment? = null) = FormSpec(if (old == null) "Add assignment" else "Edit assignment", listOf(
         FormField("title", "Assignment name", old?.title.orEmpty()),
         FormField("date", "Submission date", old?.dueAt?.take(10) ?: vm.repository.today().plusDays(7).toString()),
-        FormField("time", "Submission time", old?.dueAt?.let(::timeLabel) ?: "23:59"))) { v ->
+        FormField("time", "Submission time", old?.dueAt?.let(::timeLabel) ?: "23:59")),
+        delete = old?.let { Deletes.assignment(vm, it) }) { v ->
         val a = Assignment(old?.id ?: newId(), courseId, v.required("title"), v.at(), old?.completed ?: false)
         vm.edit { it.copy(assignments = it.assignments.filterNot { row -> row.id == a.id } + a) }
     }
@@ -158,14 +162,16 @@ object Forms {
         fields += FormField("date", "Finish date", old?.dueDate ?: semesterEnd ?: vm.repository.today().plusMonths(1).toString())
         fields += FormField("active", "Show tasks in Today", (old?.active ?: true).toString(), listOf(Choice("true", "Active"), Choice("false", "Paused")))
         return FormSpec(if (old == null) "Add project" else "Edit project", fields,
-            if (linked != null) "A lab project uses the same milestones and TODOs as a personal project and appears in Projects." else null) { v ->
+            if (linked != null) "A lab project uses the same milestones and TODOs as a personal project and appears in Projects." else null,
+            delete = old?.let { Deletes.project(vm, it) }) { v ->
             val p = Project(old?.id ?: newId(), v.required("title"), v.dateValue("date"), v["active"].toBoolean(), v["courseId"]?.takeIf { it.isNotBlank() })
             vm.edit { it.copy(projects = it.projects.filterNot { row -> row.id == p.id } + p) }
         }
     }
 
     fun milestone(vm: PlannerController, ownerId: String, project: Boolean, due: String, old: Milestone? = null) = FormSpec(if (old == null) "Add milestone" else "Edit milestone", listOf(
-        FormField("title", "Milestone name", old?.title.orEmpty()), FormField("date", "Finish date", old?.dueDate ?: due.take(10)))) { v ->
+        FormField("title", "Milestone name", old?.title.orEmpty()), FormField("date", "Finish date", old?.dueDate ?: due.take(10))),
+        delete = old?.let { Deletes.milestone(vm, it) }) { v ->
         require(!v.dateValue("date").date().isAfter(due.take(10).date())) { "Milestone must finish by the parent deadline." }
         val m = Milestone(old?.id ?: newId(), ownerId, project, v.required("title"), v.dateValue("date"), old?.position ?: vm.state.value.data.milestones.count { it.ownerId == ownerId })
         vm.edit { it.copy(milestones = it.milestones.filterNot { row -> row.id == m.id } + m) }
@@ -173,7 +179,8 @@ object Forms {
 
     fun todo(vm: PlannerController, milestone: Milestone, old: Todo? = null) = FormSpec(if (old == null) "Add TODO" else "Edit TODO", listOf(
         FormField("title", "What needs doing?", old?.title.orEmpty()),
-        FormField("date", "Planned date · optional", old?.plannedDate.orEmpty(), optional = true, helper = "Leave blank to suggest it in milestone order."))) { v ->
+        FormField("date", "Planned date · optional", old?.plannedDate.orEmpty(), optional = true, helper = "Leave blank to suggest it in milestone order.")),
+        delete = old?.let { Deletes.todo(vm, it) }) { v ->
         val date = v["date"]?.trim()?.takeIf { it.isNotEmpty() }?.also { it.date() }
         val t = Todo(old?.id ?: newId(), milestone.id, v.required("title"), date, old?.completed ?: false, old?.position ?: vm.state.value.data.todos.count { it.milestoneId == milestone.id })
         vm.edit { it.copy(todos = it.todos.filterNot { row -> row.id == t.id } + t) }
@@ -193,7 +200,8 @@ object Forms {
             FormField("report", "Lab report", (old?.report ?: WorkStatus.NOT_DONE).name, WorkStatus.entries.toTypedArray().choices()),
             FormField("reportDate", "Report submission date \u00b7 optional", old?.reportDueAt?.take(10).orEmpty(), optional = true),
             FormField("reportTime", "Report submission time", old?.reportDueAt?.let(::timeLabel) ?: "23:59", optional = true)),
-            "Schedule now or later. Prework is due before the experiment starts; an earlier submission date is optional. Lab reports follow the experiment. Leave the report date blank if it is not announced.") { v ->
+            "Schedule now or later. Prework is due before the experiment starts; an earlier submission date is optional. Lab reports follow the experiment. Leave the report date blank if it is not announced.",
+            delete = old?.let { Deletes.experiment(vm, it) }) { v ->
             val current = vm.state.value.data
             val course = current.courses.find { it.id == ownerId }
             require(old != null || course?.isExperimentLab == true) { "Add experiments to an experiment-based lab." }
@@ -215,7 +223,8 @@ object Forms {
         FormField("defaultPlan", "Weekly plan", (old?.defaultPlan?.takeIf { it == MealDefault.SKIP } ?: MealDefault.EAT).name,
             listOf(Choice("EAT", "Eat this weekday"), Choice("SKIP", "Skip this weekday"))),
         FormField("time", "Time", old?.time ?: with(vm.state.value.preferences) { when (slot) { "Lunch" -> lunchTime; "Dinner" -> dinnerTime; else -> breakfastTime } }),
-        FormField("food", "Food", old?.food.orEmpty(), optional = true)), "Repeats on this weekday only. For example, skip lunch every Wednesday. A dated change takes priority.") { v ->
+        FormField("food", "Food", old?.food.orEmpty(), optional = true)), "Repeats on this weekday only. For example, skip lunch every Wednesday. A dated change takes priority.",
+        delete = old?.let { Deletes.meal(vm, it) }) { v ->
         val day = v.number("weekday", 1..7)
         val meal = v.required("slot")
         val row = MealTemplate(old?.id ?: newId(), day, meal, v.timeValue("time"), v["food"].orEmpty().trim(), MealDefault.valueOf(v.getValue("defaultPlan")))
@@ -253,7 +262,8 @@ object Forms {
             FormField("returnTime", "Return departure time", back?.departure?.let(::timeLabel) ?: "06:00"),
             FormField("returnArrivalDate", "Return arrival date", back?.arrival?.take(10) ?: vm.repository.today().plusDays(3).toString()),
             FormField("returnArrivalTime", "Return arrival time", back?.arrival?.let(::timeLabel) ?: "09:00")),
-            "A one-way home trip assumes a return next Monday before class. Ignore return fields for one-way travel.") { v ->
+            "A one-way home trip assumes a return next Monday before class. Ignore return fields for one-way travel.",
+            delete = old?.let { Deletes.trip(vm, it.tripId) }) { v ->
             val origin = Place.valueOf(v.getValue("origin")); val destination = Place.valueOf(v.getValue("destination"))
             require(origin != Place.OTHER || !v["originName"].isNullOrBlank()) { "Enter the origin place name." }
             val id = old?.id ?: newId()
@@ -273,7 +283,8 @@ object Forms {
         FormField("start", "Start date", old?.start ?: vm.repository.today().toString()),
         FormField("end", "End date", old?.end ?: vm.repository.today().plusMonths(3).toString())) +
         timingFields(old?.time ?: "18:00", old?.durationMinutes ?: 30, old?.endTime),
-        "Choose an ending time or a duration. An ending time earlier than the start finishes the next day. Past, completed and individually moved occurrences are preserved.") { v ->
+        "Choose an ending time or a duration. An ending time earlier than the start finishes the next day. Past, completed and individually moved occurrences are preserved.",
+        delete = old?.let { Deletes.routine(vm, it) }) { v ->
         val row = Routine(old?.id ?: newId(), v.required("title"), v.dateValue("start"), v.dateValue("end"), v.timeValue("time"),
             Frequency.valueOf(v.getValue("frequency")), v.number("interval", 1..365), activityMinutes(v),
             if (v["timing"] == "END") v.timeValue("endTime") else null)
@@ -347,6 +358,7 @@ object Forms {
     var location by remember { mutableStateOf(old?.location.orEmpty()) }
     val selected = remember { mutableStateListOf<String>().apply { addAll(s.coverage.filter { it.assessmentId == old?.id }.map { it.topicId }) } }
     var error by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val draftId = remember { old?.id ?: newId() }
     EditorDialog(if (old == null) "Add quiz or exam" else "Edit assessment", onClose, onSave = {
@@ -419,5 +431,11 @@ object Forms {
             topics.forEach { topic -> Box(Modifier.padding(start = 20.dp)) { CheckRow(topic.syllabusLabel(), topic.id in selected, { focusManager.clearFocus(); if (it) selected.add(topic.id) else selected.remove(topic.id) }) } }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (old != null) {
+            val delete = remember(old) { Deletes.assessment(vm, old) }
+            TextButton(onClick = { deleting = true }, contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(delete.label) }
+            if (deleting) ConfirmDelete(delete, { deleting = false }, onClose)
+        }
     }
 }

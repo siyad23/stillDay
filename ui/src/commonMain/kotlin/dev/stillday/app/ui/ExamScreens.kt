@@ -94,5 +94,6 @@ import dev.stillday.domain.*
             }
         }
         if (courses.isEmpty()) EmptyState("No theory courses", "Add a theory course to this semester before entering its midsemester or final paper.")
+        DeleteButton(Deletes.period(vm, period))
     }
 }

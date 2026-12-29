@@ -12,8 +12,8 @@ android {
         applicationId = "dev.stillday.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("stilldayVersionCode").map(String::toInt).getOrElse(36)
-        versionName = providers.gradleProperty("stilldayVersionName").getOrElse("1.0.34")
+        versionCode = providers.gradleProperty("stilldayVersionCode").map(String::toInt).getOrElse(37)
+        versionName = providers.gradleProperty("stilldayVersionName").getOrElse("1.0.35")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; buildConfig = true }

@@ -21,7 +21,6 @@ import java.time.DayOfWeek
     val tab = savedTab.coerceIn(0, 3)
     var weekday by rememberSaveable { mutableStateOf(vm.repository.today().dayOfWeek.value) }
     var expandedRoutine by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteTravel by remember { mutableStateOf<TravelLeg?>(null) }
     var showManualTravel by rememberSaveable { mutableStateOf(false) }
     val s = state.data
     Page {
@@ -81,7 +80,7 @@ import java.time.DayOfWeek
                                 "${dateLabel(trip.departure)} ${timeLabel(trip.departure)} → ${dateLabel(trip.arrival)} ${timeLabel(trip.arrival)}", category = ActivityCategory.TRAVEL, onClick = { open(Forms.travel(vm, trip)) })
                             Text(back?.let { "Return ${dateLabel(it.departure)} ${timeLabel(it.departure)} · arrive ${timeLabel(it.arrival)}" }
                                 ?: if (trip.destination == Place.HOME) "One way · Monday return assumed" else "One way", style = MaterialTheme.typography.bodyMedium)
-                            TextButton(onClick = { deleteTravel = trip }) { Text("Remove trip") }
+                            DeleteButton(Deletes.trip(vm, trip.tripId))
                         }
                     }
                     if (s.travel.isEmpty()) Text("No planned trips", style = MaterialTheme.typography.bodyMedium)
@@ -114,10 +113,6 @@ import java.time.DayOfWeek
             3 -> DayPlanningControls(vm, state, open)
         }
     }
-    deleteTravel?.let { trip -> AlertDialog(onDismissRequest = { deleteTravel = null }, title = { Text("Remove this trip?") },
-        text = { Text("Both the outgoing and return travel will be removed. Meals will be recalculated.") },
-        confirmButton = { TextButton(onClick = { vm.edit("Trip removed") { it.copy(travel = it.travel.filterNot { row -> row.tripId == trip.tripId }) }; deleteTravel = null }) { Text("Remove") } },
-        dismissButton = { TextButton(onClick = { deleteTravel = null }) { Text("Keep") } }) }
 }
 
 @Composable fun ProjectsScreen(vm: PlannerController, state: AppState, open: (FormSpec) -> Unit, navigate: (String) -> Unit) {

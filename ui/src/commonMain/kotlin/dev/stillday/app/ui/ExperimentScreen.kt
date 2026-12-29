@@ -59,5 +59,6 @@ import java.time.LocalDateTime
         LabSubmissions.all(data).filter { it.experiment.id == id }.forEach { item ->
             SubmissionCard(item, vm.repository.now()) { open(Forms.experiment(vm, experiment.occurrenceId, experiment)) }
         }
+        DeleteButton(Deletes.experiment(vm, experiment))
     }
 }

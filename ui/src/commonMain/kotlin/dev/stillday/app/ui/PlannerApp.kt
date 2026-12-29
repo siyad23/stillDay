@@ -66,6 +66,9 @@ typealias StudioNavigation = @Composable (String, (String) -> Unit, (String) -> 
     LaunchedEffect(state.ready, state.preferences.onboardingComplete) {
         if (state.ready && !state.preferences.onboardingComplete) navigation = PlannerNavigation()
     }
+    LaunchedEffect(state.ready, state.data) {
+        if (state.ready) navigation = navigation.prune { routeExists(it, state.data) }
+    }
     platform.BackHandler(navigation.canGoBack) { navigation = navigation.back() }
     StilldayTheme(state.preferences.theme) {
         if (state.ready && studioDay == null) DriveBackupLifecycle(vm)

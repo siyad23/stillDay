@@ -39,3 +39,7 @@ Ops uses a muted teal with a briefcase icon. Each row leads with a date tile: th
 Experiment-based labs lead with Experiments. A detail page groups the scheduled date/time/room/attendance link separately from prework and report cards. Work lists both kinds independently, with deadlines and visible submitted states; completed submissions use sage or neutral styling. Previous chapter history remains reachable without competing with the main experiment list.
 
 Notification choices have their own page under Settings. Each category has one enable switch and one sound action, using the current theme's restrained surfaces. The sound dialog offers Silent, Default and the native ringtone picker. This keeps system-level audio controls in Android while making each app category easy to scan.
+
+## Deleting
+
+Every record you add can be deleted from its edit form, and records with their own page also have a quiet red **Delete …** button at the bottom. Before anything is deleted, a confirmation names the record and counts what goes with it, for example "and its 2 milestones and 5 TODOs", plus anything loosened instead: experiments whose class slot is deleted become unscheduled, and a chosen work slot goes back to automatic planning. **Keep** is always the safe choice. A deleted record's page closes in every tab, on this device and on the other once it syncs. Topics, exercises and problems can still be archived first; an archived item can be restored or deleted for good.

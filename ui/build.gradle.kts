@@ -28,6 +28,8 @@ kotlin {
             dependencies {
                 implementation("junit:junit:4.13.2")
                 implementation(compose.desktop.currentOs)
+                @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+                implementation(compose.uiTest)
             }
         }
     }
